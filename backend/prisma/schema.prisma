@@ -1,0 +1,189 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum UserRole {
+  ADMIN
+  ORGANIZER
+  PARTICIPANT
+}
+
+enum EventStatus {
+  DRAFT
+  PUBLISHED
+  ONGOING
+  COMPLETED
+  CANCELLED
+}
+
+enum ActivityType {
+  QUIZ
+  POLL
+}
+
+enum RegistrationStatus {
+  REGISTERED
+  ATTENDED
+  CANCELLED
+}
+
+model User {
+  id        Int      @id @default(autoincrement())
+  name      String
+  email     String   @unique
+  password  String
+  role      UserRole @default(PARTICIPANT)
+  avatar    String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  organizedEvents Event[]        @relation("EventOrganizer")
+  registrations   Registration[]
+  quizAttempts    QuizAttempt[]
+  certificates    Certificate[]
+  pollResponses   PollResponse[]
+}
+
+model Event {
+  id          Int         @id @default(autoincrement())
+  title       String
+  description String
+  location    String?
+  image       String?
+  startDate   DateTime
+  endDate     DateTime
+  status      EventStatus @default(DRAFT)
+  createdAt   DateTime    @default(now())
+  updatedAt   DateTime    @updatedAt
+
+  organizerId Int
+  organizer   User @relation("EventOrganizer", fields: [organizerId], references: [id])
+
+  registrations Registration[]
+  activities    Activity[]
+  certificates  Certificate[]
+
+  @@index([organizerId])
+  @@index([status])
+  @@index([startDate])
+}
+
+model Registration {
+  id           Int                @id @default(autoincrement())
+  status       RegistrationStatus @default(REGISTERED)
+  registeredAt DateTime           @default(now())
+
+  userId  Int
+  eventId Int
+
+  user  User  @relation(fields: [userId], references: [id], onDelete: Cascade)
+  event Event @relation(fields: [eventId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, eventId])
+  @@index([eventId])
+}
+
+model Activity {
+  id          Int          @id @default(autoincrement())
+  title       String
+  description String?
+  type        ActivityType
+  points      Int          @default(0)
+  createdAt   DateTime     @default(now())
+
+  eventId Int
+  event   Event @relation(fields: [eventId], references: [id], onDelete: Cascade)
+
+  quiz Quiz?
+  poll Poll?
+
+  @@index([eventId])
+}
+
+model Quiz {
+  id        Int      @id @default(autoincrement())
+  timeLimit Int?
+  createdAt DateTime @default(now())
+
+  activityId Int      @unique
+  activity   Activity @relation(fields: [activityId], references: [id], onDelete: Cascade)
+
+  questions Question[]
+  attempts  QuizAttempt[]
+}
+
+model Question {
+  id      Int    @id @default(autoincrement())
+  text    String
+  options Json
+  answer  String
+  points  Int    @default(10)
+
+  quizId Int
+  quiz   Quiz @relation(fields: [quizId], references: [id], onDelete: Cascade)
+
+  @@index([quizId])
+}
+
+model QuizAttempt {
+  id          Int      @id @default(autoincrement())
+  score       Int      @default(0)
+  completedAt DateTime @default(now())
+
+  userId Int
+  quizId Int
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  quiz Quiz @relation(fields: [quizId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([quizId])
+}
+
+model Poll {
+  id        Int      @id @default(autoincrement())
+  question  String
+  options   Json
+  createdAt DateTime @default(now())
+
+  activityId Int      @unique
+  activity   Activity @relation(fields: [activityId], references: [id], onDelete: Cascade)
+
+  responses PollResponse[]
+}
+
+model PollResponse {
+  id        Int      @id @default(autoincrement())
+  answer    String
+  createdAt DateTime @default(now())
+
+  userId Int
+  pollId Int
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  poll Poll @relation(fields: [pollId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, pollId])
+  @@index([pollId])
+}
+
+model Certificate {
+  id            Int      @id @default(autoincrement())
+  certificateNo String   @unique
+  issuedAt      DateTime @default(now())
+  pdfUrl        String?
+
+  userId  Int
+  eventId Int
+
+  user  User  @relation(fields: [userId], references: [id], onDelete: Cascade)
+  event Event @relation(fields: [eventId], references: [id])
+
+  @@unique([userId, eventId])
+  @@index([userId])
+}
