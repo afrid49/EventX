@@ -1,16 +1,21 @@
 import {
+  Body,
   Controller,
   Delete,
   Get,
   Param,
   ParseIntPipe,
+  Patch,
   Post,
   Request,
   UseGuards,
 } from '@nestjs/common';
+import { CheckInDto } from './dto/check-in.dto.js';
 
 import { RegistrationsService } from './registrations.service.js';
+
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard.js';
+
 import { UserRole } from '../generated/prisma/enums.js';
 
 @Controller('registrations')
@@ -101,4 +106,39 @@ export class RegistrationsController {
       req.user.role,
     );
   }
+
+  @Patch(':registrationId/attend')
+  markAsAttended(
+    @Param('registrationId', ParseIntPipe) registrationId: number,
+    @Request()
+    req: {
+      user: {
+        id: number;
+        role: UserRole;
+      };
+    },
+  ) {
+    return this.registrationsService.markAsAttended(
+      registrationId,
+      req.user.id,
+      req.user.role,
+    );
+  }
+  @Post('check-in')
+checkIn(
+  @Body() checkInDto: CheckInDto,
+  @Request()
+  req: {
+    user: {
+      id: number;
+      role: UserRole;
+    };
+  },
+) {
+  return this.registrationsService.checkIn(
+    checkInDto.token,
+    req.user.id,
+    req.user.role,
+  );
+}
 }

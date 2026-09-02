@@ -74,9 +74,10 @@ model Event {
 }
 
 model Registration {
-  id           Int                @id @default(autoincrement())
-  status       RegistrationStatus @default(REGISTERED)
-  registeredAt DateTime           @default(now())
+  id            Int                @id @default(autoincrement())
+  status        RegistrationStatus @default(REGISTERED)
+  registeredAt  DateTime           @default(now())
+  checkInToken  String             @unique @default(cuid())
 
   userId  Int
   eventId Int

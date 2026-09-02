@@ -25,6 +25,7 @@ interface Registration {
   registeredAt: string;
   userId: number;
   eventId: number;
+  checkInToken: string;
   event: Event;
 }
 
@@ -326,36 +327,39 @@ export default function MyEventsPage() {
                       </div>
                     </div>
 
-                    <div className="mt-6 flex gap-3">
-                      <Link
-                        href={`/events/${event.id}`}
-                        className="flex-1 rounded-xl bg-indigo-600 px-4 py-3 text-center text-sm font-semibold text-white transition hover:bg-indigo-700"
-                      >
-                        View Event
-                      </Link>
-
-                      {registration.status ===
-                        'REGISTERED' && (
-                        <button
-                          type="button"
-                          onClick={() =>
-                            handleCancel(
-                              event.id,
-                            )
-                          }
-                          disabled={
-                            cancelLoading ===
-                            event.id
-                          }
-                          className="rounded-xl border border-red-200 px-4 py-3 text-sm font-semibold text-red-600 transition hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-50"
+                    <div className="mt-6 flex flex-wrap gap-3">
+                        <Link
+                          href={`/events/${event.id}`}
+                          className="flex-1 rounded-xl bg-indigo-600 px-4 py-3 text-center text-sm font-semibold text-white transition hover:bg-indigo-700"
                         >
-                          {cancelLoading ===
-                          event.id
-                            ? '...'
-                            : 'Cancel'}
-                        </button>
-                      )}
-                    </div>
+                          View Event
+                        </Link>
+
+                        {registration.status !== 'CANCELLED' && (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              router.push(
+                                `/dashboard/my-events/qr/${registration.id}`,
+                              )
+                            }
+                            className="flex-1 rounded-xl bg-blue-600 px-4 py-3 text-sm font-semibold text-white transition hover:bg-blue-700"
+                          >
+                            📱 Show QR
+                          </button>
+                        )}
+
+                        {registration.status === 'REGISTERED' && (
+                          <button
+                            type="button"
+                            onClick={() => handleCancel(event.id)}
+                            disabled={cancelLoading === event.id}
+                            className="flex-1 rounded-xl border border-red-200 px-4 py-3 text-sm font-semibold text-red-600 transition hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-50"
+                          >
+                            {cancelLoading === event.id ? '...' : 'Cancel'}
+                          </button>
+                        )}
+                      </div>
                   </div>
                 </article>
               );
