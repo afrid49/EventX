@@ -21,11 +21,6 @@ enum EventStatus {
   CANCELLED
 }
 
-enum ActivityType {
-  QUIZ
-  POLL
-}
-
 enum RegistrationStatus {
   REGISTERED
   ATTENDED
@@ -42,11 +37,10 @@ model User {
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
-  organizedEvents Event[]        @relation("EventOrganizer")
+  organizedEvents Event[] @relation("EventOrganizer")
   registrations   Registration[]
-  quizAttempts    QuizAttempt[]
   certificates    Certificate[]
-  pollResponses   PollResponse[]
+  feedbacks       Feedback[]
 }
 
 model Event {
@@ -65,8 +59,8 @@ model Event {
   organizer   User @relation("EventOrganizer", fields: [organizerId], references: [id])
 
   registrations Registration[]
-  activities    Activity[]
   certificates  Certificate[]
+  feedbacks     Feedback[]
 
   @@index([organizerId])
   @@index([status])
@@ -74,10 +68,10 @@ model Event {
 }
 
 model Registration {
-  id            Int                @id @default(autoincrement())
-  status        RegistrationStatus @default(REGISTERED)
-  registeredAt  DateTime           @default(now())
-  checkInToken  String             @unique @default(cuid())
+  id           Int                @id @default(autoincrement())
+  status       RegistrationStatus @default(REGISTERED)
+  registeredAt DateTime           @default(now())
+  checkInToken String             @unique @default(cuid())
 
   userId  Int
   eventId Int
@@ -89,88 +83,20 @@ model Registration {
   @@index([eventId])
 }
 
-model Activity {
-  id          Int          @id @default(autoincrement())
-  title       String
-  description String?
-  type        ActivityType
-  points      Int          @default(0)
-  createdAt   DateTime     @default(now())
+model Feedback {
+  id        Int      @id @default(autoincrement())
+  rating    Int
+  comment   String?
+  createdAt DateTime @default(now())
 
+  userId  Int
   eventId Int
-  event   Event @relation(fields: [eventId], references: [id], onDelete: Cascade)
 
-  quiz Quiz?
-  poll Poll?
+  user  User  @relation(fields: [userId], references: [id], onDelete: Cascade)
+  event Event @relation(fields: [eventId], references: [id], onDelete: Cascade)
 
+  @@unique([userId, eventId])
   @@index([eventId])
-}
-
-model Quiz {
-  id        Int      @id @default(autoincrement())
-  timeLimit Int?
-  createdAt DateTime @default(now())
-
-  activityId Int      @unique
-  activity   Activity @relation(fields: [activityId], references: [id], onDelete: Cascade)
-
-  questions Question[]
-  attempts  QuizAttempt[]
-}
-
-model Question {
-  id      Int    @id @default(autoincrement())
-  text    String
-  options Json
-  answer  String
-  points  Int    @default(10)
-
-  quizId Int
-  quiz   Quiz @relation(fields: [quizId], references: [id], onDelete: Cascade)
-
-  @@index([quizId])
-}
-
-model QuizAttempt {
-  id          Int      @id @default(autoincrement())
-  score       Int      @default(0)
-  completedAt DateTime @default(now())
-
-  userId Int
-  quizId Int
-
-  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
-  quiz Quiz @relation(fields: [quizId], references: [id], onDelete: Cascade)
-
-  @@index([userId])
-  @@index([quizId])
-}
-
-model Poll {
-  id        Int      @id @default(autoincrement())
-  question  String
-  options   Json
-  createdAt DateTime @default(now())
-
-  activityId Int      @unique
-  activity   Activity @relation(fields: [activityId], references: [id], onDelete: Cascade)
-
-  responses PollResponse[]
-}
-
-model PollResponse {
-  id        Int      @id @default(autoincrement())
-  answer    String
-  createdAt DateTime @default(now())
-
-  userId Int
-  pollId Int
-
-  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
-  poll Poll @relation(fields: [pollId], references: [id], onDelete: Cascade)
-
-  @@unique([userId, pollId])
-  @@index([pollId])
 }
 
 model Certificate {

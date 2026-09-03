@@ -33,6 +33,12 @@ interface EventInfo {
   title: string;
 }
 
+interface GeneratedCertificate {
+  id: number;
+  certificateNo: string;
+  registrationId: number;
+}
+
 export default function ManageRegistrationsPage() {
   const params = useParams();
   const router = useRouter();
@@ -42,6 +48,12 @@ export default function ManageRegistrationsPage() {
   const [event, setEvent] = useState<EventInfo | null>(null);
   const [registrations, setRegistrations] = useState<Registration[]>([]);
   const [stats, setStats] = useState<Stats | null>(null);
+
+  const [generatedCertificates, setGeneratedCertificates] =
+    useState<Record<number, GeneratedCertificate>>({});
+
+  const [generatingCertificate, setGeneratingCertificate] =
+    useState<number | null>(null);
 
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -64,9 +76,11 @@ export default function ManageRegistrationsPage() {
       const [eventResponse, registrationsResponse, statsResponse] =
         await Promise.all([
           api.get<EventInfo>(`/events/${eventId}`),
+
           api.get<Registration[]>(
             `/registrations/events/${eventId}`,
           ),
+
           api.get<Stats>(
             `/registrations/events/${eventId}/stats`,
           ),
@@ -89,6 +103,50 @@ export default function ManageRegistrationsPage() {
       );
     } finally {
       setLoading(false);
+    }
+  }
+
+  async function generateCertificate(
+    registrationId: number,
+  ) {
+    try {
+      setGeneratingCertificate(registrationId);
+      setError('');
+
+      const response =
+        await api.post<{
+          certificate: {
+            id: number;
+            certificateNo: string;
+          };
+        }>(
+          `/certificates/registrations/${registrationId}/generate`,
+        );
+
+      const certificate = response.data.certificate;
+
+      setGeneratedCertificates((current) => ({
+        ...current,
+        [registrationId]: {
+          id: certificate.id,
+          certificateNo: certificate.certificateNo,
+          registrationId,
+        },
+      }));
+    } catch (err: any) {
+      console.error(err);
+
+      if (err?.response?.status === 401) {
+        router.replace('/login');
+        return;
+      }
+
+      setError(
+        err?.response?.data?.message ||
+          'Failed to generate certificate.',
+      );
+    } finally {
+      setGeneratingCertificate(null);
     }
   }
 
@@ -220,36 +278,36 @@ export default function ManageRegistrationsPage() {
         {/* Registrations */}
         <section className="mt-10">
           <div className="mb-5 flex items-center justify-between">
-  <div>
-    <h2 className="text-xl font-bold text-slate-900">
-      Participants
-    </h2>
+            <div>
+              <h2 className="text-xl font-bold text-slate-900">
+                Participants
+              </h2>
 
-    <p className="mt-1 text-sm text-slate-500">
-      People registered for this event.
-    </p>
-  </div>
+              <p className="mt-1 text-sm text-slate-500">
+                People registered for this event.
+              </p>
+            </div>
 
-  <div className="flex gap-3">
-    <button
-      onClick={() =>
-        router.push(
-          `/organizer/events/${eventId}/check-in`,
-        )
-      }
-      className="rounded-lg bg-green-600 px-4 py-2 text-sm font-semibold text-white hover:bg-green-700"
-    >
-      📷 Scan QR
-    </button>
+            <div className="flex gap-3">
+              <button
+                onClick={() =>
+                  router.push(
+                    `/organizer/events/${eventId}/check-in`,
+                  )
+                }
+                className="rounded-lg bg-green-600 px-4 py-2 text-sm font-semibold text-white hover:bg-green-700"
+              >
+                📷 Scan QR
+              </button>
 
-    <button
-      onClick={loadData}
-      className="rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
-    >
-      Refresh
-    </button>
-  </div>
-</div>
+              <button
+                onClick={loadData}
+                className="rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
+              >
+                Refresh
+              </button>
+            </div>
+          </div>
 
           {registrations.length === 0 ? (
             <div className="rounded-xl border bg-white p-12 text-center shadow-sm">
@@ -265,7 +323,7 @@ export default function ManageRegistrationsPage() {
           ) : (
             <div className="overflow-hidden rounded-xl border bg-white shadow-sm">
               <div className="overflow-x-auto">
-                <table className="w-full min-w-[700px]">
+                <table className="w-full min-w-[900px]">
                   <thead className="border-b bg-slate-50">
                     <tr>
                       <th className="px-6 py-4 text-left text-xs font-semibold uppercase tracking-wider text-slate-500">
@@ -283,64 +341,120 @@ export default function ManageRegistrationsPage() {
                       <th className="px-6 py-4 text-left text-xs font-semibold uppercase tracking-wider text-slate-500">
                         Status
                       </th>
+
+                      <th className="px-6 py-4 text-left text-xs font-semibold uppercase tracking-wider text-slate-500">
+                        Certificate
+                      </th>
                     </tr>
                   </thead>
 
                   <tbody className="divide-y divide-slate-100">
-                    {registrations.map((registration) => (
-                      <tr
-                        key={registration.id}
-                        className="hover:bg-slate-50"
-                      >
-                        <td className="px-6 py-4">
-                          <div className="flex items-center gap-3">
-                            {registration.user.avatar ? (
-                              <img
-                                src={registration.user.avatar}
-                                alt={registration.user.name}
-                                className="h-10 w-10 rounded-full object-cover"
-                              />
-                            ) : (
-                              <div className="flex h-10 w-10 items-center justify-center rounded-full bg-blue-100 font-semibold text-blue-700">
-                                {registration.user.name
-                                  .charAt(0)
-                                  .toUpperCase()}
+                    {registrations.map((registration) => {
+                      const certificate =
+                        generatedCertificates[
+                          registration.id
+                        ];
+
+                      return (
+                        <tr
+                          key={registration.id}
+                          className="hover:bg-slate-50"
+                        >
+                          <td className="px-6 py-4">
+                            <div className="flex items-center gap-3">
+                              {registration.user.avatar ? (
+                                <img
+                                  src={registration.user.avatar}
+                                  alt={registration.user.name}
+                                  className="h-10 w-10 rounded-full object-cover"
+                                />
+                              ) : (
+                                <div className="flex h-10 w-10 items-center justify-center rounded-full bg-blue-100 font-semibold text-blue-700">
+                                  {registration.user.name
+                                    .charAt(0)
+                                    .toUpperCase()}
+                                </div>
+                              )}
+
+                              <div>
+                                <p className="font-medium text-slate-900">
+                                  {registration.user.name}
+                                </p>
+
+                                <p className="text-xs text-slate-500">
+                                  User #{registration.user.id}
+                                </p>
                               </div>
+                            </div>
+                          </td>
+
+                          <td className="px-6 py-4 text-sm text-slate-600">
+                            {registration.user.email}
+                          </td>
+
+                          <td className="px-6 py-4 text-sm text-slate-600">
+                            {formatDate(
+                              registration.registeredAt,
+                            )}
+                          </td>
+
+                          <td className="px-6 py-4">
+                            <span
+                              className={`rounded-full px-3 py-1 text-xs font-semibold ${getStatusClasses(
+                                registration.status,
+                              )}`}
+                            >
+                              {registration.status}
+                            </span>
+                          </td>
+
+                          <td className="px-6 py-4">
+                            {registration.status !==
+                              'ATTENDED' && (
+                              <span className="text-sm text-slate-400">
+                                Available after check-in
+                              </span>
                             )}
 
-                            <div>
-                              <p className="font-medium text-slate-900">
-                                {registration.user.name}
-                              </p>
+                            {registration.status ===
+                              'ATTENDED' &&
+                              !certificate && (
+                                <button
+                                  onClick={() =>
+                                    generateCertificate(
+                                      registration.id,
+                                    )
+                                  }
+                                  disabled={
+                                    generatingCertificate ===
+                                    registration.id
+                                  }
+                                  className="rounded-lg bg-purple-600 px-3 py-2 text-sm font-semibold text-white hover:bg-purple-700 disabled:cursor-not-allowed disabled:opacity-60"
+                                >
+                                  {generatingCertificate ===
+                                  registration.id
+                                    ? 'Generating...'
+                                    : '🎓 Generate Certificate'}
+                                </button>
+                              )}
 
-                              <p className="text-xs text-slate-500">
-                                User #{registration.user.id}
-                              </p>
-                            </div>
-                          </div>
-                        </td>
+                            {registration.status ===
+                              'ATTENDED' &&
+                              certificate && (
+                                <div>
+                                  <p className="text-sm font-semibold text-green-600">
+                                    ✓ Generated
+                                  </p>
 
-                        <td className="px-6 py-4 text-sm text-slate-600">
-                          {registration.user.email}
-                        </td>
-
-                        <td className="px-6 py-4 text-sm text-slate-600">
-                          {formatDate(
-                            registration.registeredAt,
-                          )}
-                        </td>
-
-                        <td className="px-6 py-4">
-                          <span
-                            className={`rounded-full px-3 py-1 text-xs font-semibold ${getStatusClasses(
-                              registration.status,
-                            )}`}
-                          >
-                            {registration.status}
-                          </span>
-                        </td>
-                      </tr>
-                    ))}
+                                  <p className="mt-1 text-xs text-slate-500">
+                                    {certificate.certificateNo}
+                                  </p>
+                                </div>
+                              )}
+                          </td>
+                        </tr>
+                      );
+                    })}
                   </tbody>
                 </table>
               </div>

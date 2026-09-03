@@ -359,6 +359,20 @@ export default function MyEventsPage() {
                             {cancelLoading === event.id ? '...' : 'Cancel'}
                           </button>
                         )}
+
+                        {registration.status === 'ATTENDED' && (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              router.push(
+                                `/dashboard/my-events/feedback/${registration.eventId}`,
+                              )
+                            }
+                            className="flex-1 rounded-xl bg-yellow-500 px-4 py-3 text-sm font-semibold text-white transition hover:bg-yellow-600"
+                          >
+                            ⭐ Give Feedback (Optional)
+                          </button>
+                        )}
                       </div>
                   </div>
                 </article>

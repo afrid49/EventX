@@ -174,7 +174,7 @@ export default function OrganizerDashboard() {
             {error}
           </div>
         )}
-
+        
         {/* Statistics */}
         <section className="grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
           <div className="rounded-xl border bg-white p-6 shadow-sm">
@@ -350,7 +350,7 @@ export default function OrganizerDashboard() {
                       >
                         Manage Registrations
                       </button>
-
+                        
                       {event.status === 'DRAFT' && (
                         <button
                           onClick={() =>
@@ -365,7 +365,18 @@ export default function OrganizerDashboard() {
                             ? 'Publishing...'
                             : 'Publish'}
                         </button>
+                        
                       )}
+                      <button
+                        onClick={() =>
+                          router.push(
+                            `/organizer/events/${event.id}/feedback`,
+                          )
+                        }
+                        className="rounded-lg bg-yellow-500 px-4 py-2 text-sm font-semibold text-white hover:bg-yellow-600"
+                      >
+                        ⭐ Feedback
+                      </button>
                     </div>
                   </div>
                 </div>
