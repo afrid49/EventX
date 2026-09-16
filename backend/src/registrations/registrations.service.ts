@@ -95,44 +95,64 @@ export class RegistrationsService {
   }
 
   // ============================================
-  // CANCEL REGISTRATION
-  // ============================================
-  async cancel(userId: number, eventId: number) {
-    const registration =
-      await this.prisma.registration.findUnique({
-        where: {
-          userId_eventId: {
-            userId,
-            eventId,
-          },
-        },
-      });
-
-    if (!registration) {
-      throw new NotFoundException(
-        'Registration not found',
-      );
-    }
-
-    if (
-      registration.status ===
-      RegistrationStatus.CANCELLED
-    ) {
-      throw new ConflictException(
-        'Registration is already cancelled',
-      );
-    }
-
-    return this.prisma.registration.update({
+// CANCEL REGISTRATION
+// ============================================
+async cancel(userId: number, eventId: number) {
+  const registration =
+    await this.prisma.registration.findUnique({
       where: {
-        id: registration.id,
-      },
-      data: {
-        status: RegistrationStatus.CANCELLED,
+        userId_eventId: {
+          userId,
+          eventId,
+        },
       },
     });
+
+  if (!registration) {
+    throw new NotFoundException(
+      'Registration not found',
+    );
   }
 
+  // A participant cannot cancel after attending.
+  if (
+    registration.status ===
+    RegistrationStatus.ATTENDED
+  ) {
+    throw new ConflictException(
+      'You cannot cancel a registration after attending the event',
+    );
+  }
+
+  // Prevent cancelling an already cancelled registration.
+  if (
+    registration.status ===
+    RegistrationStatus.CANCELLED
+  ) {
+    throw new ConflictException(
+      'Registration is already cancelled',
+    );
+  }
+
+  // Only REGISTERED registrations can be cancelled.
+  if (
+    registration.status !==
+    RegistrationStatus.REGISTERED
+  ) {
+    throw new ConflictException(
+      'This registration cannot be cancelled',
+    );
+  }
+
+  return this.prisma.registration.update({
+    where: {
+      id: registration.id,
+    },
+    data: {
+      status: RegistrationStatus.CANCELLED,
+    },
+  });
+}
   // ============================================
   // GET CURRENT USER'S REGISTRATIONS
   // ============================================
