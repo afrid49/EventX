@@ -1,286 +1,59 @@
-import { z } from 'zod';
+export type PlatformRole =
+  | 'SUPER_ADMIN'
+  | 'PARTICIPANT';
 
-/* =========================================================
-   PLATFORM USER ROLE
-   ========================================================= */
+export type OrganizationRole =
+  | 'OWNER'
+  | 'ADMIN'
+  | 'ORGANIZER'
+  | 'STAFF'
+  | 'PARTICIPANT';
 
-export const userRoleSchema = z.enum([
-  'SUPER_ADMIN',
-  'PARTICIPANT',
-]);
+export interface User {
+  id: number;
+  name: string;
+  email: string;
+  role: PlatformRole;
+  avatar?: string | null;
+}
 
-export type UserRole = z.infer<typeof userRoleSchema>;
+export interface Organization {
+  id: number;
+  name: string;
+  slug: string;
+  description?: string | null;
+  logo?: string | null;
 
-/* =========================================================
-   ORGANIZATION ROLE
-   ========================================================= */
+  role: OrganizationRole;
 
-export const organizationRoleSchema = z.enum([
-  'OWNER',
-  'ADMIN',
-  'ORGANIZER',
-  'STAFF',
-  'PARTICIPANT',
-]);
+  createdAt?: string;
+  updatedAt?: string;
+  joinedAt?: string;
 
-export type OrganizationRole = z.infer<
-  typeof organizationRoleSchema
->;
+  counts?: {
+    members: number;
+    events: number;
+  };
+}
 
-/* =========================================================
-   ORGANIZATION
-   ========================================================= */
+export interface LoginResponse {
+  accessToken: string;
+  user: User;
+}
 
-export const organizationSchema = z.object({
-  id: z.number().int().positive(),
-  name: z.string().min(1),
-  slug: z.string().min(1),
-  logo: z.string().nullable().optional(),
-  role: organizationRoleSchema,
-  joinedAt: z.string(),
-});
-
-export type Organization = z.infer<
-  typeof organizationSchema
->;
-
-/* =========================================================
-   USER
-   ========================================================= */
-
-export const userSchema = z.object({
-  id: z.number().int().positive(),
-  name: z.string().min(1),
-  email: z.string().email(),
-  role: userRoleSchema,
-});
-
-export type User = z.infer<typeof userSchema>;
-
-/* =========================================================
-   REGISTER
-   ========================================================= */
-
-export const registerSchema = z
-  .object({
-    name: z
-      .string()
-      .min(2, 'Name must be at least 2 characters'),
-
-    email: z
-      .string()
-      .email('Please enter a valid email address'),
-
-    password: z
-      .string()
-      .min(6, 'Password must be at least 6 characters'),
-
-    confirmPassword: z
-      .string()
-      .min(1, 'Please confirm your password'),
-  })
-  .refine(
-    (data) => data.password === data.confirmPassword,
-    {
-      message: 'Passwords do not match',
-      path: ['confirmPassword'],
-    },
-  );
-
-export type RegisterData = z.infer<
-  typeof registerSchema
->;
-
-/* =========================================================
-   AUTH RESPONSE
-   ========================================================= */
-
-export const authResponseSchema = z.object({
-  message: z.string(),
-
-  accessToken: z
-    .string()
-    .min(1),
-
-  user: userSchema,
-
-  organizations: z.array(
-    organizationSchema,
-  ),
-});
-
-export type AuthResponse = z.infer<
-  typeof authResponseSchema
->;
-
-/* =========================================================
-   LOGIN
-   ========================================================= */
-
-export const loginSchema = z.object({
-  email: z
-    .string()
-    .trim()
-    .email('Please enter a valid email address'),
-
-  password: z
-    .string()
-    .min(1, 'Password is required'),
-});
-
-export type LoginData = z.infer<
-  typeof loginSchema
->;
-
-/* =========================================================
-   STORAGE KEYS
-   ========================================================= */
-
-const TOKEN_KEY = 'accessToken';
+const ACCESS_TOKEN_KEY = 'accessToken';
 const USER_KEY = 'user';
 const ORGANIZATIONS_KEY = 'organizations';
-
-const COOKIE_NAME = 'eventx_token';
-
-const COOKIE_MAX_AGE =
-  60 * 60 * 24 * 7; // 7 days
-
-
-/* =========================================================
-   JWT HELPERS
-   ========================================================= */
-
-function decodeJwtPayload(
-  token: string,
-): Record<string, unknown> | null {
-  try {
-    const base64 = token.split('.')[1];
-
-    if (!base64) {
-      return null;
-    }
-
-    const normalized = base64
-      .replace(/-/g, '+')
-      .replace(/_/g, '/');
-
-    const padded = normalized.padEnd(
-      normalized.length +
-        ((4 - (normalized.length % 4)) % 4),
-      '=',
-    );
-
-    const json = decodeURIComponent(
-      atob(padded)
-        .split('')
-        .map(
-          (c) =>
-            '%' +
-            ('00' +
-              c.charCodeAt(0).toString(16)
-            ).slice(-2),
-        )
-        .join(''),
-    );
-
-    return JSON.parse(json);
-  } catch {
-    return null;
-  }
-}
-
-function isTokenExpired(
-  token: string,
-): boolean {
-  const payload = decodeJwtPayload(token);
-
-  if (!payload) {
-    return true;
-  }
-
-  if (typeof payload.exp !== 'number') {
-    return true;
-  }
-
-  return (
-    payload.exp * 1000 <= Date.now()
-  );
-}
-
-
-/* =========================================================
-   COOKIE HELPERS
-   ========================================================= */
-
-function setAuthCookie(
-  token: string,
-) {
-  if (typeof document === 'undefined') {
-    return;
-  }
-
-  document.cookie =
-    `${COOKIE_NAME}=${token}; ` +
-    `path=/; ` +
-    `max-age=${COOKIE_MAX_AGE}; ` +
-    `SameSite=Lax`;
-}
-
-function clearAuthCookie() {
-  if (typeof document === 'undefined') {
-    return;
-  }
-
-  document.cookie =
-    `${COOKIE_NAME}=; ` +
-    `path=/; ` +
-    `expires=Thu, 01 Jan 1970 00:00:00 GMT`;
-}
-
-
-/* =========================================================
-   SAVE AUTH
-   ========================================================= */
+const ACTIVE_ORGANIZATION_KEY = 'activeOrganizationId';
 
 export function saveAuth(
-  data: AuthResponse,
-) {
-  const validatedData =
-    authResponseSchema.safeParse(data);
-
-  if (!validatedData.success) {
-    console.error(
-      'Invalid authentication data:',
-      validatedData.error.flatten(),
-    );
-
-    throw new Error(
-      'Invalid authentication response',
-    );
-  }
-
-  if (typeof window === 'undefined') {
-    return;
-  }
-
-  const {
-    accessToken,
-    user,
-    organizations,
-  } = validatedData.data;
-
-  if (isTokenExpired(accessToken)) {
-    console.error(
-      'Refusing to save expired token',
-    );
-
-    throw new Error(
-      'Token is already expired',
-    );
-  }
+  accessToken: string,
+  user: User,
+): void {
+  if (typeof window === 'undefined') return;
 
   localStorage.setItem(
-    TOKEN_KEY,
+    ACCESS_TOKEN_KEY,
     accessToken,
   );
 
@@ -288,137 +61,72 @@ export function saveAuth(
     USER_KEY,
     JSON.stringify(user),
   );
-
-  localStorage.setItem(
-    ORGANIZATIONS_KEY,
-    JSON.stringify(organizations),
-  );
-
-  setAuthCookie(accessToken);
 }
 
-
-/* =========================================================
-   GET TOKEN
-   ========================================================= */
-
-export function getToken(): string | null {
+export function getAccessToken(): string | null {
   if (typeof window === 'undefined') {
     return null;
   }
 
-  const token =
-    localStorage.getItem(TOKEN_KEY);
-
-  if (!token) {
-    return null;
-  }
-
-  if (isTokenExpired(token)) {
-    clearAuth();
-    return null;
-  }
-
-  return token;
+  return localStorage.getItem(
+    ACCESS_TOKEN_KEY,
+  );
 }
 
+export function saveUser(user: User): void {
+  if (typeof window === 'undefined') return;
 
-/* =========================================================
-   GET USER
-   ========================================================= */
+  localStorage.setItem(
+    USER_KEY,
+    JSON.stringify(user),
+  );
+}
 
 export function getUser(): User | null {
   if (typeof window === 'undefined') {
     return null;
   }
 
-  const token =
-    localStorage.getItem(TOKEN_KEY);
-
-  const userRaw =
+  const storedUser =
     localStorage.getItem(USER_KEY);
 
-  if (!token || !userRaw) {
-    if (token || userRaw) {
-      clearAuth();
-    }
-
-    return null;
-  }
-
-  if (isTokenExpired(token)) {
-    clearAuth();
+  if (!storedUser) {
     return null;
   }
 
   try {
-    const parsed: unknown =
-      JSON.parse(userRaw);
-
-    const result =
-      userSchema.safeParse(parsed);
-
-    if (!result.success) {
-      console.error(
-        'Invalid stored user data:',
-        result.error.flatten(),
-      );
-
-      clearAuth();
-
-      return null;
-    }
-
-    return result.data;
+    return JSON.parse(storedUser) as User;
   } catch {
-    clearAuth();
-
+    localStorage.removeItem(USER_KEY);
     return null;
   }
 }
 
+export function saveOrganizations(
+  organizations: Organization[],
+): void {
+  if (typeof window === 'undefined') return;
 
-/* =========================================================
-   GET ORGANIZATIONS
-   ========================================================= */
+  localStorage.setItem(
+    ORGANIZATIONS_KEY,
+    JSON.stringify(organizations),
+  );
+}
 
 export function getOrganizations(): Organization[] {
   if (typeof window === 'undefined') {
     return [];
   }
 
-  const raw =
-    localStorage.getItem(
-      ORGANIZATIONS_KEY,
-    );
+  const stored =
+    localStorage.getItem(ORGANIZATIONS_KEY);
 
-  if (!raw) {
+  if (!stored) {
     return [];
   }
 
   try {
-    const parsed: unknown =
-      JSON.parse(raw);
-
-    const result =
-      z
-        .array(organizationSchema)
-        .safeParse(parsed);
-
-    if (!result.success) {
-      console.error(
-        'Invalid stored organizations:',
-        result.error.flatten(),
-      );
-
-      localStorage.removeItem(
-        ORGANIZATIONS_KEY,
-      );
-
-      return [];
-    }
-
-    return result.data;
+    return JSON.parse(stored) as Organization[];
   } catch {
     localStorage.removeItem(
       ORGANIZATIONS_KEY,
@@ -428,43 +136,104 @@ export function getOrganizations(): Organization[] {
   }
 }
 
+export function setActiveOrganization(
+  organizationId: number,
+): void {
+  if (typeof window === 'undefined') return;
 
-/* =========================================================
-   GET CURRENT ORGANIZATION
-   ========================================================= */
+  localStorage.setItem(
+    ACTIVE_ORGANIZATION_KEY,
+    String(organizationId),
+  );
+}
 
-export function getCurrentOrganization():
-  Organization | null {
+export function getActiveOrganizationId(): number | null {
+  if (typeof window === 'undefined') {
+    return null;
+  }
+
+  const value =
+    localStorage.getItem(
+      ACTIVE_ORGANIZATION_KEY,
+    );
+
+  if (!value) {
+    return null;
+  }
+
+  const id = Number(value);
+
+  return Number.isNaN(id) ? null : id;
+}
+
+export function getActiveOrganization():
+  | Organization
+  | null {
   const organizations =
     getOrganizations();
 
-  return organizations[0] ?? null;
-}
-
-
-/* =========================================================
-   LOGOUT
-   ========================================================= */
-
-export function logout() {
-  clearAuth();
-}
-
-
-/* =========================================================
-   CLEAR AUTH
-   ========================================================= */
-
-function clearAuth() {
-  if (typeof window === 'undefined') {
-    return;
+  if (!organizations.length) {
+    return null;
   }
 
-  localStorage.removeItem(TOKEN_KEY);
-  localStorage.removeItem(USER_KEY);
+  const activeId =
+    getActiveOrganizationId();
+
+  return (
+    organizations.find(
+      (organization) =>
+        organization.id === activeId,
+    ) ?? organizations[0]
+  );
+}
+
+export function isAuthenticated(): boolean {
+  return Boolean(getAccessToken());
+}
+
+export function isOrganizationMember(
+  organizations: Organization[],
+): boolean {
+  return organizations.some(
+    (organization) =>
+      organization.role === 'OWNER' ||
+      organization.role === 'ADMIN' ||
+      organization.role === 'ORGANIZER' ||
+      organization.role === 'STAFF',
+  );
+}
+
+export function getDefaultRoute(
+  user: User,
+  organizations: Organization[],
+): string {
+  if (user.role === 'SUPER_ADMIN') {
+    return '/admin';
+  }
+
+  if (isOrganizationMember(organizations)) {
+    return '/organizer';
+  }
+
+  return '/dashboard';
+}
+
+export function logout(): void {
+  if (typeof window === 'undefined') return;
+
+  localStorage.removeItem(
+    ACCESS_TOKEN_KEY,
+  );
+
+  localStorage.removeItem(
+    USER_KEY,
+  );
+
   localStorage.removeItem(
     ORGANIZATIONS_KEY,
   );
 
-  clearAuthCookie();
+  localStorage.removeItem(
+    ACTIVE_ORGANIZATION_KEY,
+  );
 }

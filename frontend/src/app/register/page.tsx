@@ -117,7 +117,7 @@ const globalCss = `
   }
 
   @media (prefers-reduced-motion: reduce) {
-    *,
+    * ,
     *::before,
     *::after {
       animation-duration: .001ms !important;
@@ -139,6 +139,8 @@ export default function RegisterPage() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
+
+  const [organizationName, setOrganizationName] = useState("");
 
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
@@ -164,61 +166,118 @@ export default function RegisterPage() {
       return;
     }
 
-    const {
-      name: validatedName,
-      email: validatedEmail,
-      password: validatedPassword,
-    } = validationResult.data;
+    if (
+      registrationPath === "ORGANIZER" &&
+      !organizationName.trim()
+    ) {
+      setError("Please enter your organization name.");
+
+      return;
+    }
 
     setLoading(true);
 
     try {
       /*
-       * The selected registration path is an onboarding choice.
+       * IMPORTANT:
        *
-       * We intentionally do NOT send:
+       * User.role remains PARTICIPANT at platform level.
+       *
+       * Organizer access is represented by the user's
+       * OrganizationMember role.
+       *
+       * Therefore public registration itself does not send:
+       *
        * role: "ORGANIZER"
        *
-       * because ORGANIZER is an organization-level role,
-       * not a platform-level UserRole.
-       *
-       * Both registration paths create the normal EventX user.
+       * to /auth/register.
        */
       const response = await api.post<AuthResponse>(
         "/auth/register",
         {
-          name: validatedName,
-          email: validatedEmail,
-          password: validatedPassword,
+          name: validationResult.data.name,
+          email: validationResult.data.email,
+          password: validationResult.data.password,
         },
       );
 
       saveAuth(response.data);
 
       /*
-       * SUPER_ADMIN is the only platform-level elevated role.
+       * ------------------------------------------------------------
+       * ORGANIZER PATH
+       * ------------------------------------------------------------
+       *
+       * The account has been created.
+       *
+       * If the backend already creates an organization during
+       * organizer onboarding, use that organization.
+       *
+       * Otherwise send the user to the organization creation page.
        */
+      if (registrationPath === "ORGANIZER") {
+        /*
+         * If the backend registration response already contains
+         * an organization where the user is OWNER, go directly
+         * to the organizer workspace.
+         */
+        const ownerOrganization =
+          response.data.organizations?.find(
+            (organization) => organization.role === "OWNER",
+          );
+
+        if (ownerOrganization) {
+          router.replace("/organizer");
+          return;
+        }
+
+        /*
+         * Store the requested organization name temporarily so
+         * the organization creation page can use it.
+         *
+         * This does NOT affect authentication or authorization.
+         */
+        if (typeof window !== "undefined") {
+          sessionStorage.setItem(
+            "pendingOrganizationName",
+            organizationName.trim(),
+          );
+        }
+
+        router.replace("/organizations/create");
+        return;
+      }
+
+      /*
+       * ------------------------------------------------------------
+       * PARTICIPANT PATH
+       * ------------------------------------------------------------
+       */
+
       if (response.data.user.role === "SUPER_ADMIN") {
         router.replace("/admin");
         return;
       }
 
       /*
-       * If this is an organizer registration, send the user
-       * directly into organization creation.
+       * A user may already belong to an organization.
        *
-       * The organization creation process will make this user
-       * the OWNER of the new organization.
+       * If they have organizer-level access, allow them to enter
+       * the organizer workspace.
        */
-      if (registrationPath === "ORGANIZER") {
-        router.replace("/organizations/create");
+      const canManageOrganization =
+        response.data.organizations?.some(
+          (organization) =>
+            organization.role === "OWNER" ||
+            organization.role === "ADMIN" ||
+            organization.role === "ORGANIZER",
+        );
+
+      if (canManageOrganization) {
+        router.replace("/organizer");
         return;
       }
 
-      /*
-       * Participant registration goes directly to the
-       * participant dashboard.
-       */
       router.replace("/dashboard");
     } catch (error) {
       if (axios.isAxiosError(error)) {
@@ -283,9 +342,6 @@ export default function RegisterPage() {
 
       <header className="relative z-30 border-b border-white/[.07] bg-[#07090f]/75 backdrop-blur-2xl">
         <div className="mx-auto flex h-20 max-w-7xl items-center justify-between px-5 sm:px-8">
-
-          {/* Logo */}
-
           <Link
             href="/"
             className="group flex items-center gap-3"
@@ -312,8 +368,6 @@ export default function RegisterPage() {
             </div>
           </Link>
 
-          {/* Login */}
-
           <div className="flex items-center gap-3">
             <span className="hidden font-mono text-[9px] uppercase tracking-[.22em] text-white/25 sm:block">
               Already have an account?
@@ -333,20 +387,14 @@ export default function RegisterPage() {
           MAIN
       ============================================================ */}
 
-      <div className="relative z-10 mx-auto grid min-h-[calc(100vh-80px)] max-w-7xl grid-cols-1 lg:grid-cols-[1fr_520px]">
-
+      <div className="relative z-10 mx-auto grid min-h-[calc(100vh-80px)] max-w-7xl grid-cols-1 lg:grid-cols-[1fr_540px]">
         {/* ============================================================
             LEFT — PRODUCT STORY
         ============================================================ */}
 
         <section className="hidden flex-col justify-center px-8 py-16 lg:flex lg:px-12 xl:px-20">
-
           <div className="max-w-xl">
-
-            {/* Eyebrow */}
-
             <div className="fade-up inline-flex items-center gap-3 rounded-full border border-cyan-300/15 bg-cyan-300/[.035] px-4 py-2">
-
               <span className="relative flex h-2 w-2">
                 <span
                   className="absolute inset-0 rounded-full bg-cyan-300"
@@ -364,8 +412,6 @@ export default function RegisterPage() {
               </span>
             </div>
 
-            {/* Heading */}
-
             <h1
               className="fade-up-1 mt-6 text-[clamp(3rem,5vw,4.8rem)] font-black leading-[.92] tracking-[-.065em]"
               style={display}
@@ -375,60 +421,68 @@ export default function RegisterPage() {
               <br />
 
               <span className="bg-[linear-gradient(100deg,#67e8f9,#8b5cf6,#f472b6)] bg-clip-text text-transparent">
-                Every event.
+                Two ways to start.
               </span>
             </h1>
 
-            {/* Description */}
-
             <p className="fade-up-2 mt-7 max-w-lg text-base leading-7 text-white/40">
-              Join EventX to discover events, register online,
-              check in with QR codes, track attendance, share
-              feedback, and receive digital certificates.
+              Join EventX as a participant to discover and attend
+              events, or start an organization and build your own
+              events for a community.
             </p>
 
-            {/* Features */}
-
-            <div className="fade-up-3 mt-10 grid max-w-lg grid-cols-2 gap-3">
-
-              {[
-                ["01", "Discover events"],
-                ["02", "Register online"],
-                ["03", "QR check-in"],
-                ["04", "Track attendance"],
-                ["05", "Share feedback"],
-                ["06", "Get certificates"],
-              ].map(([number, label]) => (
-                <div
-                  key={number}
-                  className="rounded-2xl border border-white/[.07] bg-white/[.025] px-4 py-4 backdrop-blur-xl"
-                >
-                  <div className="font-mono text-[9px] text-cyan-300/55">
-                    {number}
+            <div className="fade-up-3 mt-10 space-y-3">
+              <div className="rounded-2xl border border-white/[.07] bg-white/[.025] p-5">
+                <div className="flex items-start gap-4">
+                  <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-cyan-300/15 bg-cyan-300/[.05] text-cyan-300">
+                    01
                   </div>
 
-                  <p className="mt-2 text-xs font-medium text-white/55">
-                    {label}
-                  </p>
+                  <div>
+                    <h3 className="text-sm font-bold text-white/75">
+                      Attend events
+                    </h3>
+
+                    <p className="mt-1 text-xs leading-5 text-white/35">
+                      Discover events, register online, use your
+                      QR pass for check-in, submit feedback, and
+                      receive certificates.
+                    </p>
+                  </div>
                 </div>
-              ))}
+              </div>
+
+              <div className="rounded-2xl border border-violet-300/10 bg-violet-300/[.025] p-5">
+                <div className="flex items-start gap-4">
+                  <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-violet-300/15 bg-violet-300/[.05] text-violet-300">
+                    02
+                  </div>
+
+                  <div>
+                    <h3 className="text-sm font-bold text-white/75">
+                      Organize events
+                    </h3>
+
+                    <p className="mt-1 text-xs leading-5 text-white/35">
+                      Create an organization, publish events,
+                      manage registrations, track attendance,
+                      review feedback, and manage certificates.
+                    </p>
+                  </div>
+                </div>
+              </div>
             </div>
 
-            {/* Organizer note */}
-
-            <div className="mt-8 flex max-w-lg items-start gap-3 rounded-2xl border border-violet-300/10 bg-violet-300/[.025] p-4">
-
-              <span className="mt-1 h-2 w-2 shrink-0 rounded-full bg-violet-300/70" />
-
+            <div className="mt-8 rounded-2xl border border-cyan-300/10 bg-cyan-300/[.025] p-4">
               <p className="text-xs leading-5 text-white/35">
-                Already attending events? You can create an
-                organization later and start organizing your own
-                events from the organizer workspace.
+                You can start as a participant and create an
+                organization later. Your account can participate
+                in events while also managing events for your
+                organization.
               </p>
             </div>
 
             <div className="mt-10 flex max-w-lg items-center gap-4">
-
               <div className="h-px flex-1 bg-gradient-to-r from-cyan-300/25 to-transparent" />
 
               <span className="font-mono text-[8px] uppercase tracking-[.3em] text-white/20">
@@ -443,22 +497,16 @@ export default function RegisterPage() {
         ============================================================ */}
 
         <section className="relative flex items-center justify-center px-5 py-12 sm:px-8 lg:px-10">
-
-          {/* Vertical divider */}
-
           <div
             aria-hidden
-            className="pointer-events-none absolute left-0 top-[15%] hidden h-[70%] w-px bg-gradient-to-b from-transparent via-cyan-300/15 to-transparent lg:block"
+            className="pointer-events-none absolute left-0 top-[10%] hidden h-[80%] w-px bg-gradient-to-b from-transparent via-cyan-300/15 to-transparent lg:block"
           />
 
           <div className="w-full max-w-md">
-
             {/* Mobile heading */}
 
             <div className="mb-7 lg:hidden">
-
               <div className="inline-flex items-center gap-3 rounded-full border border-cyan-300/15 bg-cyan-300/[.035] px-4 py-2">
-
                 <span className="h-1.5 w-1.5 rounded-full bg-cyan-300" />
 
                 <span className="font-mono text-[9px] uppercase tracking-[.3em] text-cyan-200/70">
@@ -470,9 +518,6 @@ export default function RegisterPage() {
             {/* Card */}
 
             <div className="relative">
-
-              {/* Glow */}
-
               <div
                 aria-hidden
                 className="pointer-events-none absolute -inset-[3px] rounded-[30px] opacity-60 blur-2xl"
@@ -483,18 +528,11 @@ export default function RegisterPage() {
                 }}
               />
 
-              {/* Card */}
-
               <div className="relative overflow-hidden rounded-[28px] border border-white/[.12] bg-[#111625]/95 p-6 shadow-[0_35px_100px_-40px_rgba(0,0,0,.95)] backdrop-blur-2xl sm:p-8">
-
-                {/* Top border */}
-
                 <div
                   aria-hidden
                   className="absolute left-0 right-0 top-0 h-px bg-gradient-to-r from-transparent via-cyan-300/50 to-transparent"
                 />
-
-                {/* Corner glow */}
 
                 <div
                   aria-hidden
@@ -502,7 +540,6 @@ export default function RegisterPage() {
                 />
 
                 <div className="relative">
-
                   {/* Header */}
 
                   <div>
@@ -518,151 +555,88 @@ export default function RegisterPage() {
                     </h2>
 
                     <p className="mt-3 text-sm leading-6 text-white/40">
-                      Choose how you want to use EventX.
-                      You can change your journey later.
+                      Choose how you want to start with EventX.
                     </p>
                   </div>
 
-                  {/* Registration type */}
+                  {/* Registration path */}
 
-                  <div className="mt-7">
-
-                    <p className="mb-3 text-sm font-medium text-white/65">
-                      How do you want to use EventX?
-                    </p>
-
-                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-
-                      {/* Participant */}
-
-                      <button
-                        type="button"
-                        disabled={loading}
-                        onClick={() => {
-                          setRegistrationPath("PARTICIPANT");
-
-                          if (error) {
-                            setError("");
-                          }
-                        }}
-                        className={`group relative overflow-hidden rounded-2xl border p-4 text-left transition duration-300 ${
-                          registrationPath === "PARTICIPANT"
-                            ? "border-cyan-300/40 bg-cyan-300/[.08] shadow-[0_12px_35px_-20px_rgba(34,211,238,.8)]"
-                            : "border-white/[.09] bg-white/[.025] hover:border-cyan-300/20 hover:bg-cyan-300/[.035]"
-                        } disabled:cursor-not-allowed disabled:opacity-60`}
-                      >
-                        {registrationPath === "PARTICIPANT" && (
-                          <div
-                            aria-hidden
-                            className="absolute right-3 top-3 flex h-5 w-5 items-center justify-center rounded-full bg-cyan-300 text-[10px] font-black text-[#071016]"
-                          >
-                            ✓
-                          </div>
-                        )}
-
-                        <div
-                          className={`flex h-10 w-10 items-center justify-center rounded-xl border text-lg transition ${
+                  <div className="mt-7 grid grid-cols-2 gap-3">
+                    <button
+                      type="button"
+                      disabled={loading}
+                      onClick={() => {
+                        setRegistrationPath("PARTICIPANT");
+                        setError("");
+                      }}
+                      className={`rounded-2xl border p-4 text-left transition ${
+                        registrationPath === "PARTICIPANT"
+                          ? "border-cyan-300/35 bg-cyan-300/[.08] shadow-[0_0_30px_-15px_rgba(103,232,249,.8)]"
+                          : "border-white/[.08] bg-white/[.025] hover:border-white/[.16] hover:bg-white/[.045]"
+                      }`}
+                    >
+                      <div className="flex items-center justify-between">
+                        <span
+                          className={`flex h-7 w-7 items-center justify-center rounded-lg text-[10px] font-bold ${
                             registrationPath === "PARTICIPANT"
-                              ? "border-cyan-300/25 bg-cyan-300/[.10] text-cyan-200"
-                              : "border-white/[.08] bg-white/[.035] text-white/50"
+                              ? "bg-cyan-300/15 text-cyan-300"
+                              : "bg-white/[.05] text-white/35"
                           }`}
                         >
-                          🎟️
-                        </div>
+                          P
+                        </span>
 
-                        <p className="mt-3 text-sm font-semibold text-white">
-                          Attend events
-                        </p>
-
-                        <p className="mt-1.5 text-[11px] leading-5 text-white/35">
-                          Discover, register for, and attend events.
-                        </p>
-                      </button>
-
-                      {/* Organizer */}
-
-                      <button
-                        type="button"
-                        disabled={loading}
-                        onClick={() => {
-                          setRegistrationPath("ORGANIZER");
-
-                          if (error) {
-                            setError("");
-                          }
-                        }}
-                        className={`group relative overflow-hidden rounded-2xl border p-4 text-left transition duration-300 ${
-                          registrationPath === "ORGANIZER"
-                            ? "border-violet-300/40 bg-violet-300/[.08] shadow-[0_12px_35px_-20px_rgba(139,92,246,.8)]"
-                            : "border-white/[.09] bg-white/[.025] hover:border-violet-300/20 hover:bg-violet-300/[.035]"
-                        } disabled:cursor-not-allowed disabled:opacity-60`}
-                      >
-                        {registrationPath === "ORGANIZER" && (
-                          <div
-                            aria-hidden
-                            className="absolute right-3 top-3 flex h-5 w-5 items-center justify-center rounded-full bg-violet-300 text-[10px] font-black text-[#100a1c]"
-                          >
-                            ✓
-                          </div>
+                        {registrationPath === "PARTICIPANT" && (
+                          <span className="h-2 w-2 rounded-full bg-cyan-300 shadow-[0_0_10px_3px_rgba(103,232,249,.35)]" />
                         )}
+                      </div>
 
-                        <div
-                          className={`flex h-10 w-10 items-center justify-center rounded-xl border text-lg transition ${
+                      <p className="mt-4 text-sm font-bold text-white/80">
+                        I’m a participant
+                      </p>
+
+                      <p className="mt-1 text-[11px] leading-5 text-white/30">
+                        Discover and attend events.
+                      </p>
+                    </button>
+
+                    <button
+                      type="button"
+                      disabled={loading}
+                      onClick={() => {
+                        setRegistrationPath("ORGANIZER");
+                        setError("");
+                      }}
+                      className={`rounded-2xl border p-4 text-left transition ${
+                        registrationPath === "ORGANIZER"
+                          ? "border-violet-300/35 bg-violet-300/[.08] shadow-[0_0_30px_-15px_rgba(139,92,246,.8)]"
+                          : "border-white/[.08] bg-white/[.025] hover:border-white/[.16] hover:bg-white/[.045]"
+                      }`}
+                    >
+                      <div className="flex items-center justify-between">
+                        <span
+                          className={`flex h-7 w-7 items-center justify-center rounded-lg text-[10px] font-bold ${
                             registrationPath === "ORGANIZER"
-                              ? "border-violet-300/25 bg-violet-300/[.10] text-violet-200"
-                              : "border-white/[.08] bg-white/[.035] text-white/50"
+                              ? "bg-violet-300/15 text-violet-300"
+                              : "bg-white/[.05] text-white/35"
                           }`}
                         >
-                          🏢
-                        </div>
+                          O
+                        </span>
 
-                        <p className="mt-3 text-sm font-semibold text-white">
-                          Organize events
-                        </p>
+                        {registrationPath === "ORGANIZER" && (
+                          <span className="h-2 w-2 rounded-full bg-violet-300 shadow-[0_0_10px_3px_rgba(139,92,246,.35)]" />
+                        )}
+                      </div>
 
-                        <p className="mt-1.5 text-[11px] leading-5 text-white/35">
-                          Create an organization and manage events.
-                        </p>
-                      </button>
-                    </div>
-                  </div>
+                      <p className="mt-4 text-sm font-bold text-white/80">
+                        I’m an organizer
+                      </p>
 
-                  {/* Selected path information */}
-
-                  <div
-                    className={`mt-4 rounded-xl border px-4 py-3.5 ${
-                      registrationPath === "ORGANIZER"
-                        ? "border-violet-300/10 bg-violet-300/[.025]"
-                        : "border-cyan-300/10 bg-cyan-300/[.025]"
-                    }`}
-                  >
-                    <div className="flex items-start gap-3">
-
-                      <span
-                        className={`mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-[10px] ${
-                          registrationPath === "ORGANIZER"
-                            ? "bg-violet-300/[.08] text-violet-300"
-                            : "bg-cyan-300/[.08] text-cyan-300"
-                        }`}
-                      >
-                        i
-                      </span>
-
-                      {registrationPath === "ORGANIZER" ? (
-                        <p className="text-xs leading-5 text-white/35">
-                          After creating your account, you'll create
-                          your organization. You will automatically
-                          become its owner and can start creating
-                          events.
-                        </p>
-                      ) : (
-                        <p className="text-xs leading-5 text-white/35">
-                          Start as a participant and discover events.
-                          You can create an organization later if you
-                          decide to organize your own events.
-                        </p>
-                      )}
-                    </div>
+                      <p className="mt-1 text-[11px] leading-5 text-white/30">
+                        Create and manage events.
+                      </p>
+                    </button>
                   </div>
 
                   {/* Error */}
@@ -687,7 +661,6 @@ export default function RegisterPage() {
                     noValidate
                     className="mt-7 space-y-5"
                   >
-
                     {/* Name */}
 
                     <div>
@@ -746,6 +719,41 @@ export default function RegisterPage() {
                       />
                     </div>
 
+                    {/* Organization name */}
+
+                    {registrationPath === "ORGANIZER" && (
+                      <div>
+                        <label
+                          htmlFor="organizationName"
+                          className="mb-2 block text-sm font-medium text-white/65"
+                        >
+                          Organization name
+                        </label>
+
+                        <input
+                          id="organizationName"
+                          type="text"
+                          value={organizationName}
+                          onChange={(event) => {
+                            setOrganizationName(event.target.value);
+
+                            if (error) {
+                              setError("");
+                            }
+                          }}
+                          placeholder="e.g. AIUB, Tech Community"
+                          autoComplete="organization"
+                          disabled={loading}
+                          className="h-12 w-full rounded-xl border border-violet-300/15 bg-black/[.16] px-4 text-sm text-white outline-none placeholder:text-white/20 transition focus:border-violet-300/40 focus:bg-black/[.23] focus:ring-4 focus:ring-violet-300/[.06] disabled:cursor-not-allowed disabled:opacity-60"
+                        />
+
+                        <p className="mt-2 text-[11px] leading-5 text-white/25">
+                          This organization will be created under
+                          your account.
+                        </p>
+                      </div>
+                    )}
+
                     {/* Password */}
 
                     <div>
@@ -802,36 +810,41 @@ export default function RegisterPage() {
                       />
                     </div>
 
-                    {/* Selected account information */}
+                    {/* Path information */}
 
-                    <div className="rounded-xl border border-white/[.07] bg-white/[.025] px-4 py-3.5">
+                    <div
+                      className={`rounded-xl border px-4 py-3.5 ${
+                        registrationPath === "ORGANIZER"
+                          ? "border-violet-300/10 bg-violet-300/[.025]"
+                          : "border-cyan-300/10 bg-cyan-300/[.025]"
+                      }`}
+                    >
                       <div className="flex items-start gap-3">
-
-                        <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-cyan-300/[.08] text-[10px] text-cyan-300">
-                          {registrationPath === "ORGANIZER"
-                            ? "O"
-                            : "P"}
+                        <span
+                          className={`mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-[10px] ${
+                            registrationPath === "ORGANIZER"
+                              ? "bg-violet-300/[.08] text-violet-300"
+                              : "bg-cyan-300/[.08] text-cyan-300"
+                          }`}
+                        >
+                          i
                         </span>
 
-                        <p className="text-xs leading-5 text-white/35">
-                          {registrationPath === "ORGANIZER" ? (
-                            <>
-                              <span className="font-medium text-white/55">
-                                Organizer journey:
-                              </span>{" "}
-                              after registration, you'll create your
-                              organization and become its owner.
-                            </>
-                          ) : (
-                            <>
-                              <span className="font-medium text-white/55">
-                                Participant journey:
-                              </span>{" "}
-                              start discovering and attending events.
-                              You can create an organization later.
-                            </>
-                          )}
-                        </p>
+                        {registrationPath === "ORGANIZER" ? (
+                          <p className="text-xs leading-5 text-white/35">
+                            Your account will be created first.
+                            Then your organization will be created
+                            and you will become its owner. You can
+                            then manage and publish events.
+                          </p>
+                        ) : (
+                          <p className="text-xs leading-5 text-white/35">
+                            You will start as a participant. You
+                            can register for events now and create
+                            your own organization later whenever
+                            you want to organize events.
+                          </p>
+                        )}
                       </div>
                     </div>
 
@@ -840,10 +853,13 @@ export default function RegisterPage() {
                     <button
                       type="submit"
                       disabled={loading}
-                      className="group relative mt-2 flex h-12 w-full items-center justify-center overflow-hidden rounded-xl bg-white px-4 text-sm font-bold text-[#07090f] shadow-[0_12px_35px_-15px_rgba(103,232,249,.8)] transition duration-300 hover:-translate-y-0.5 hover:bg-cyan-50 hover:shadow-[0_18px_45px_-15px_rgba(103,232,249,.9)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-300 focus-visible:ring-offset-2 focus-visible:ring-offset-[#111625] disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:translate-y-0"
+                      className={`group relative mt-2 flex h-12 w-full items-center justify-center overflow-hidden rounded-xl px-4 text-sm font-bold shadow-[0_12px_35px_-15px_rgba(103,232,249,.8)] transition duration-300 hover:-translate-y-0.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-300 focus-visible:ring-offset-2 focus-visible:ring-offset-[#111625] disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:translate-y-0 ${
+                        registrationPath === "ORGANIZER"
+                          ? "bg-violet-100 text-[#0b0715] hover:bg-violet-50"
+                          : "bg-white text-[#07090f] hover:bg-cyan-50"
+                      }`}
                     >
                       <span className="relative z-10 flex items-center justify-center gap-2">
-
                         {loading ? (
                           <>
                             <span
@@ -853,11 +869,17 @@ export default function RegisterPage() {
 
                             Creating account...
                           </>
+                        ) : registrationPath === "ORGANIZER" ? (
+                          <>
+                            Create organization account
+
+                            <span className="transition-transform duration-300 group-hover:translate-x-1">
+                              →
+                            </span>
+                          </>
                         ) : (
                           <>
-                            {registrationPath === "ORGANIZER"
-                              ? "Continue to organization setup"
-                              : "Create participant account"}
+                            Create participant account
 
                             <span className="transition-transform duration-300 group-hover:translate-x-1">
                               →
@@ -878,7 +900,6 @@ export default function RegisterPage() {
                   {/* Existing account */}
 
                   <div className="mt-7 border-t border-white/[.07] pt-6 text-center">
-
                     <p className="text-sm text-white/35">
                       Already have an EventX account?
                     </p>
@@ -901,7 +922,6 @@ export default function RegisterPage() {
             {/* Footer */}
 
             <div className="mt-6 flex items-center justify-between px-1">
-
               <span className="font-mono text-[8px] uppercase tracking-[.25em] text-white/20">
                 Secure registration
               </span>
