@@ -21,10 +21,6 @@ interface Event {
   };
 }
 
-/* ────────────────────────────────────────────────────────────────
-   TYPOGRAPHY — matches login / dashboard
-   ──────────────────────────────────────────────────────────────── */
-
 const display = {
   fontFamily:
     'var(--font-display), Inter, ui-sans-serif, system-ui, sans-serif',
@@ -69,10 +65,6 @@ const globalCss = `
     from { transform: rotate(0deg); }
     to { transform: rotate(360deg); }
   }
-
-  /* ============================================================
-     ROTATING BORDER GLOW — same mechanic as login / dashboard
-  ============================================================ */
 
   @property --glow-angle {
     syntax: '<angle>';
@@ -286,10 +278,6 @@ export default function OrganizerDashboard() {
     <main className="relative min-h-screen overflow-x-hidden bg-[#03040B] text-white antialiased">
       <style dangerouslySetInnerHTML={{ __html: globalCss }} />
 
-      {/* ============================================================
-          BACKGROUND
-      ============================================================ */}
-
       <div
         aria-hidden
         className="pointer-events-none fixed inset-0 z-0 overflow-hidden"
@@ -330,10 +318,6 @@ export default function OrganizerDashboard() {
           }}
         />
       </div>
-
-      {/* ============================================================
-          NAVIGATION — logo matches login / dashboard
-      ============================================================ */}
 
       <header className="relative z-50 mx-auto max-w-[120rem] px-4 pt-4 sm:px-6 sm:pt-6 lg:px-8">
         <nav className="flex items-center justify-between rounded-2xl border border-white/[0.075] bg-white/[0.025] px-4 py-3 shadow-[0_20px_80px_-40px_rgba(0,0,0,0.8)] backdrop-blur-2xl sm:px-6">
@@ -377,10 +361,6 @@ export default function OrganizerDashboard() {
           </div>
         </nav>
       </header>
-
-      {/* ============================================================
-          HERO
-      ============================================================ */}
 
       <section className="relative z-10 mx-auto max-w-[120rem] px-5 pb-14 pt-14 sm:px-8 sm:pt-18 lg:pb-18 lg:pt-20">
         <div className="grid gap-12 lg:grid-cols-12 lg:gap-16">
@@ -454,11 +434,8 @@ export default function OrganizerDashboard() {
               </button>
             </div>
           </div>
-
-          {/* HERO STATS — with rotating glow */}
           <div className="fade-up-2 lg:col-span-5">
             <div className="relative">
-              {/* Rotating glow halo */}
               <div
                 aria-hidden
                 className="pointer-events-none absolute -inset-[3px] rounded-[2.15rem] opacity-50 blur-xl"
@@ -470,7 +447,6 @@ export default function OrganizerDashboard() {
               />
 
               <div className="relative overflow-hidden rounded-[2rem] border border-white/15 bg-[#131A33]/85 shadow-[0_30px_100px_-50px_rgba(34,211,238,0.35)] backdrop-blur-2xl">
-                {/* Rotating border light */}
                 <div
                   aria-hidden
                   className="pointer-events-none absolute inset-0 z-30 rounded-[2rem] p-px"
@@ -543,10 +519,6 @@ export default function OrganizerDashboard() {
         </div>
       </section>
 
-      {/* ============================================================
-          QUICK STATUS STRIP
-      ============================================================ */}
-
       <section className="relative z-10 mx-auto max-w-[120rem] px-5 pb-10 sm:px-8">
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
           <QuickStat
@@ -578,11 +550,6 @@ export default function OrganizerDashboard() {
           />
         </div>
       </section>
-
-      {/* ============================================================
-          EVENT WORKSPACE
-      ============================================================ */}
-
       <section className="relative z-10 mx-auto max-w-[120rem] px-5 pb-24 pt-6 sm:px-8">
         <div className="h-px bg-gradient-to-r from-cyan-300/30 via-white/[0.06] to-violet-500/30" />
 
@@ -656,6 +623,11 @@ export default function OrganizerDashboard() {
                     formatDate={formatDate}
                     formatShortDate={formatShortDate}
                     onPublish={() => handlePublish(event.id)}
+                    onEdit={() =>
+                      router.push(
+                        `/organizer/events/${event.id}/edit`,
+                      )
+                    }
                     onRegistrations={() =>
                       router.push(
                         `/organizer/events/${event.id}/registrations`,
@@ -711,12 +683,14 @@ export default function OrganizerDashboard() {
               <div className="lg:col-span-8">
                 <div className="space-y-3">
                   {upcomingEvents.map((event, index) => (
-                    <Link
+                    <div
                       key={event.id}
-                      href={`/events/${event.id}`}
                       className="group relative flex flex-col gap-5 overflow-hidden rounded-2xl border border-white/[0.10] bg-white/[0.04] p-5 transition duration-500 hover:-translate-y-0.5 hover:border-cyan-300/30 hover:bg-white/[0.06] sm:flex-row sm:items-center sm:justify-between sm:p-6"
                     >
-                      <div className="flex items-start gap-5">
+                      <Link
+                        href={`/events/${event.id}`}
+                        className="flex flex-1 items-start gap-5"
+                      >
                         <span className="mt-1 font-mono text-[9px] font-bold text-white/40">
                           {String(index + 1).padStart(2, '0')}
                         </span>
@@ -739,12 +713,29 @@ export default function OrganizerDashboard() {
                             </span>
                           </div>
                         </div>
-                      </div>
+                      </Link>
 
-                      <span className="text-white/40 transition group-hover:translate-x-1 group-hover:text-cyan-300">
-                        →
-                      </span>
-                    </Link>
+                      <div className="flex shrink-0 items-center gap-3">
+                        <button
+                          type="button"
+                          onClick={() =>
+                            router.push(
+                              `/organizer/events/${event.id}/edit`,
+                            )
+                          }
+                          className="rounded-full border border-white/[0.10] bg-white/[0.04] px-3.5 py-2 font-mono text-[8px] font-bold uppercase tracking-[0.22em] text-white/60 transition hover:border-violet-300/40 hover:bg-violet-300/[0.08] hover:text-violet-200"
+                        >
+                          Edit
+                        </button>
+
+                        <Link
+                          href={`/events/${event.id}`}
+                          className="text-white/40 transition group-hover:translate-x-1 group-hover:text-cyan-300"
+                        >
+                          →
+                        </Link>
+                      </div>
+                    </div>
                   ))}
                 </div>
               </div>
@@ -885,7 +876,7 @@ function QuickStat({
 }
 
 /* ================================================================
-   EVENT CARD — with rotating border glow
+   EVENT CARD — with Edit option
 ================================================================ */
 
 function EventCard({
@@ -896,6 +887,7 @@ function EventCard({
   formatDate,
   formatShortDate,
   onPublish,
+  onEdit,
   onRegistrations,
   onFeedback,
 }: {
@@ -906,14 +898,19 @@ function EventCard({
   formatDate: (date: string) => string;
   formatShortDate: (date: string) => string;
   onPublish: () => void;
+  onEdit: () => void;
   onRegistrations: () => void;
   onFeedback: () => void;
 }) {
   const status = getStatusConfig(event.status);
 
+  // Completed and cancelled events are locked from editing.
+  const isLocked =
+    event.status === 'COMPLETED' || event.status === 'CANCELLED';
+
   return (
     <article className="org-event-card group relative rounded-[1.75rem]">
-      {/* Rotating glow halo — blurred aura behind the card */}
+      {/* Rotating glow halo */}
       <div
         aria-hidden
         className="pointer-events-none absolute -inset-[3px] rounded-[1.9rem] opacity-40 blur-xl transition-opacity duration-700 group-hover:opacity-90"
@@ -1026,6 +1023,28 @@ function EventCard({
               </div>
 
               <div className="flex flex-wrap gap-x-5 gap-y-3 lg:flex-col lg:items-end">
+                {/* EDIT — always visible unless the event is locked */}
+                {!isLocked ? (
+                  <button
+                    type="button"
+                    onClick={onEdit}
+                    className="group/edit inline-flex items-center gap-2 font-mono text-[8px] font-bold uppercase tracking-[0.3em] text-violet-200/90 transition hover:text-violet-100"
+                  >
+                    Edit event
+                    <span className="transition-transform duration-300 group-hover/edit:translate-x-1">
+                      ↗
+                    </span>
+                  </button>
+                ) : (
+                  <span
+                    className="inline-flex items-center gap-2 font-mono text-[8px] font-bold uppercase tracking-[0.3em] text-white/25"
+                    title="Completed and cancelled events can no longer be edited."
+                  >
+                    Edit locked
+                    <span aria-hidden>🔒</span>
+                  </span>
+                )}
+
                 {isDraft && (
                   <button
                     type="button"
@@ -1070,16 +1089,6 @@ function EventCard({
                     →
                   </span>
                 </button>
-
-                <Link
-                  href={`/events/${event.id}`}
-                  className="group/view inline-flex items-center gap-2 font-mono text-[8px] font-bold uppercase tracking-[0.3em] text-white/50 transition hover:text-white"
-                >
-                  Public page
-                  <span className="transition-transform duration-300 group-hover/view:translate-x-1">
-                    ↗
-                  </span>
-                </Link>
               </div>
             </div>
           </div>
@@ -1224,7 +1233,6 @@ function SkeletonEvent() {
 
   return (
     <div className="relative rounded-[1.75rem]">
-      {/* Static soft glow halo */}
       <div
         aria-hidden
         className="pointer-events-none absolute -inset-[2px] rounded-[1.9rem] opacity-25 blur-xl"

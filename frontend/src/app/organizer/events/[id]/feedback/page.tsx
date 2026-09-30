@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
 import axios from 'axios';
@@ -9,1039 +9,1183 @@ import api from '@/lib/api';
 import { getUser, logout } from '@/lib/auth';
 
 interface FeedbackStats {
-  eventId: number;
-  eventTitle: string;
-  totalResponses: number;
-  averageRating: number;
-  ratingDistribution: {
-    1: number;
-    2: number;
-    3: number;
-    4: number;
-    5: number;
-  };
+eventId: number;
+eventTitle: string;
+totalResponses: number;
+averageRating: number;
+ratingDistribution: {
+1: number;
+2: number;
+3: number;
+4: number;
+5: number;
+};
 }
 
 interface Feedback {
-  id: number;
-  rating: number;
-  comment: string | null;
-  createdAt: string;
-  user: {
-    id: number;
-    name: string;
-    email: string;
-    avatar: string | null;
-  };
+id: number;
+rating: number;
+comment: string | null;
+createdAt: string;
+user: {
+id: number;
+name: string;
+email: string;
+avatar: string | null;
+};
 }
 
-/* ────────────────────────────────────────────────────────────────
-   FONTS — Instrument Serif (display) + Geist Mono (labels)
-   ──────────────────────────────────────────────────────────────── */
 const display = {
-  fontFamily:
-    '"Instrument Serif", "Playfair Display", Georgia, "Times New Roman", serif',
-};
-const mono = {
-  fontFamily:
-    'var(--font-geist-mono), ui-monospace, SFMono-Regular, Menlo, monospace',
+fontFamily:
+'var(--font-display), Inter, ui-sans-serif, system-ui, sans-serif',
 };
 
 const globalCss = `
-  @keyframes drift {
-    0%   { transform: translate3d(0,0,0) scale(1); }
-    50%  { transform: translate3d(4%,-3%,0) scale(1.08); }
-    100% { transform: translate3d(0,0,0) scale(1); }
-  }
-  @keyframes fadeUp {
-    from { opacity: 0; transform: translateY(18px); }
-    to   { opacity: 1; transform: translateY(0); }
-  }
-  @keyframes pingSoft {
-    0%   { transform: scale(1); opacity: .75; }
-    100% { transform: scale(2.6); opacity: 0; }
-  }
-  @keyframes growBar {
-    from { width: 0; }
-  }
-  .fade-up   { animation: fadeUp .9s cubic-bezier(.2,.7,.2,1) both; }
-  .fade-up-1 { animation: fadeUp .9s cubic-bezier(.2,.7,.2,1) .1s both; }
-  .fade-up-2 { animation: fadeUp .9s cubic-bezier(.2,.7,.2,1) .2s both; }
-  .bar-grow  { animation: growBar 1.2s cubic-bezier(.2,.7,.2,1) both; }
-  @media (prefers-reduced-motion: reduce) {
-    *, *::before, *::after {
-      animation-duration: .001ms !important;
-      animation-iteration-count: 1 !important;
-      transition-duration: .001ms !important;
-    }
-  }
+@keyframes drift {
+0% {
+transform: translate3d(0,0,0) scale(1);
+}
+50% {
+transform: translate3d(4%,-3%,0) scale(1.08);
+}
+100% {
+transform: translate3d(0,0,0) scale(1);
+}
+}
+
+@keyframes driftReverse {
+0% {
+transform: translate3d(0,0,0) scale(1);
+}
+50% {
+transform: translate3d(-4%,3%,0) scale(1.06);
+}
+100% {
+transform: translate3d(0,0,0) scale(1);
+}
+}
+
+@keyframes fadeUp {
+from {
+opacity: 0;
+transform: translateY(18px);
+}
+to {
+opacity: 1;
+transform: translateY(0);
+}
+}
+
+@keyframes pingSoft {
+0% {
+transform: scale(1);
+opacity: .75;
+}
+100% {
+transform: scale(2.6);
+opacity: 0;
+}
+}
+
+@keyframes growBar {
+from {
+width: 0;
+}
+}
+
+@keyframes orbit {
+from {
+transform: rotate(0deg);
+}
+to {
+transform: rotate(360deg);
+}
+}
+
+@property --glow-angle {
+syntax: '<angle>';
+initial-value: 0deg;
+inherits: false;
+}
+
+@keyframes borderGlow {
+from {
+--glow-angle: 0deg;
+}
+to {
+--glow-angle: 360deg;
+}
+}
+
+.fade-up {
+animation: fadeUp .9s cubic-bezier(.2,.7,.2,1) both;
+}
+
+.fade-up-1 {
+animation: fadeUp .9s cubic-bezier(.2,.7,.2,1) .1s both;
+}
+
+.fade-up-2 {
+animation: fadeUp .9s cubic-bezier(.2,.7,.2,1) .2s both;
+}
+
+.bar-grow {
+animation: growBar 1.2s cubic-bezier(.2,.7,.2,1) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+*,
+*::before,
+*::after {
+animation-duration: .001ms !important;
+animation-iteration-count: 1 !important;
+transition-duration: .001ms !important;
+}
+}
 `;
 
 export default function OrganizerFeedbackPage() {
-  const params = useParams();
-  const router = useRouter();
+const params = useParams();
+const router = useRouter();
 
-  const eventId = Number(params.id);
+const eventId = Number(params.id);
 
-  const [stats, setStats] = useState<FeedbackStats | null>(null);
-  const [feedbacks, setFeedbacks] = useState<Feedback[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState('');
+const [stats, setStats] = useState<FeedbackStats | null>(null);
+const [feedbacks, setFeedbacks] = useState<Feedback[]>([]);
+const [loading, setLoading] = useState(true);
+const [error, setError] = useState('');
 
-  useEffect(() => {
-    const user = getUser();
+const loadFeedback = useCallback(async () => {
+try {
+setLoading(true);
+setError('');
 
-    if (!user) {
-      router.push('/login');
-      return;
-    }
+  const [statsResponse, feedbackResponse] = await Promise.all([
+    api.get<FeedbackStats>(`/feedback/events/${eventId}/stats`),
+    api.get<Feedback[]>(`/feedback/events/${eventId}`),
+  ]);
 
-    if (user.role !== 'ORGANIZER' && user.role !== 'ADMIN') {
-      router.push('/dashboard');
-      return;
-    }
+  setStats(statsResponse.data);
+  setFeedbacks(feedbackResponse.data);
+} catch (err) {
+  console.error(err);
 
-    if (!eventId) {
-      setError('Invalid event ID.');
-      setLoading(false);
-      return;
-    }
+  if (axios.isAxiosError(err)) {
+    const message = err.response?.data?.message;
 
-    loadFeedback();
-  }, [eventId, router]);
-
-  async function loadFeedback() {
-    try {
-      setLoading(true);
-      setError('');
-
-      const [statsResponse, feedbackResponse] = await Promise.all([
-        api.get<FeedbackStats>(`/feedback/events/${eventId}/stats`),
-        api.get<Feedback[]>(`/feedback/events/${eventId}`),
-      ]);
-
-      setStats(statsResponse.data);
-      setFeedbacks(feedbackResponse.data);
-    } catch (err) {
-      console.error(err);
-
-      if (axios.isAxiosError(err)) {
-        const message = err.response?.data?.message;
-        setError(
-          Array.isArray(message)
-            ? message.join(', ')
-            : message || 'Failed to load feedback.',
-        );
-      } else {
-        setError('Failed to load feedback.');
-      }
-    } finally {
-      setLoading(false);
-    }
+    setError(
+      Array.isArray(message)
+        ? message.join(', ')
+        : message || 'Failed to load feedback.',
+    );
+  } else {
+    setError('Failed to load feedback.');
   }
-
-  function handleLogout() {
-  logout();
-  router.replace('/login');
+} finally {
+  setLoading(false);
 }
 
-  function formatDate(date: string) {
-    return new Date(date).toLocaleDateString('en-US', {
-      weekday: 'short',
-      year: 'numeric',
-      month: 'short',
-      day: 'numeric',
-    });
-  }
+}, [eventId]);
 
-  function formatTime(date: string) {
-    return new Date(date).toLocaleTimeString('en-US', {
-      hour: 'numeric',
-      minute: '2-digit',
-    });
-  }
+useEffect(() => {
+const user = getUser();
 
-  function getPercentage(count: number) {
-    if (!stats || stats.totalResponses === 0) {
-      return 0;
-    }
-    return Math.round((count / stats.totalResponses) * 100);
-  }
+if (!user) {
+  router.replace('/login');
+  return;
+}
 
-  const commentsCount = feedbacks.filter(
-    (f) => f.comment && f.comment.trim().length > 0,
-  ).length;
+if (!eventId || Number.isNaN(eventId)) {
+  setError('Invalid event ID.');
+  setLoading(false);
+  return;
+}
 
-  /* ── Loading ───────────────────────────────────────────────────── */
-  if (loading) {
-    return (
-      <main className="relative flex min-h-screen items-center justify-center overflow-hidden bg-[#09090B] text-[#FAFAFA]">
-        <style dangerouslySetInnerHTML={{ __html: globalCss }} />
-        <div className="relative flex flex-col items-center gap-6">
-          <div className="relative h-14 w-14">
-            <span className="absolute inset-0 rounded-full border border-white/[0.06]" />
-            <span className="absolute inset-0 animate-spin rounded-full border-t border-[#D4A853]" />
-          </div>
-          <p
-            className="text-[10px] uppercase tracking-[0.42em] text-[#52525B]"
-            style={mono}
-          >
-            Loading feedback
-          </p>
-        </div>
-      </main>
-    );
-  }
+loadFeedback();
 
-  return (
-    <main className="relative min-h-screen overflow-x-hidden bg-[#09090B] antialiased">
-      {/* ── Font loading ─────────────────────────────────────────── */}
-      <link rel="preconnect" href="https://fonts.googleapis.com" />
-      <link
-        rel="preconnect"
-        href="https://fonts.gstatic.com"
-        crossOrigin="anonymous"
-      />
-      <link
-        rel="stylesheet"
-        href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&display=swap"
-      />
+}, [eventId, router, loadFeedback]);
 
-      <style dangerouslySetInnerHTML={{ __html: globalCss }} />
+function handleLogout() {
+logout();
+router.replace('/login');
+}
 
-      {/* ═══════════════════════════════════════════════════════════
-          Ambient background
-          ═══════════════════════════════════════════════════════════ */}
-      <div
-        aria-hidden
-        className="pointer-events-none absolute inset-x-0 top-0 z-0 h-[1000px] overflow-hidden"
-      >
-        <div
-          className="absolute left-1/2 top-[-22rem] h-[52rem] w-[52rem] -translate-x-1/2 rounded-full bg-[radial-gradient(circle,rgba(212,168,83,0.10),transparent_65%)] blur-3xl"
-          style={{ animation: 'drift 32s ease-in-out infinite' }}
-        />
-        <div
-          className="absolute inset-0"
-          style={{
-            backgroundImage:
-              'linear-gradient(to right, rgba(255,255,255,0.022) 1px, transparent 1px), linear-gradient(to bottom, rgba(255,255,255,0.022) 1px, transparent 1px)',
-            backgroundSize: '88px 88px',
-            maskImage:
-              'radial-gradient(ellipse 100% 70% at 50% 0%, #000 25%, transparent 100%)',
-            WebkitMaskImage:
-              'radial-gradient(ellipse 100% 70% at 50% 0%, #000 25%, transparent 100%)',
-          }}
-        />
-        <div
-          className="absolute inset-0 opacity-[0.025] mix-blend-overlay"
-          style={{
-            backgroundImage:
-              "url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='2'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E\")",
-          }}
-        />
+function formatDate(date: string) {
+return new Date(date).toLocaleDateString('en-US', {
+weekday: 'short',
+year: 'numeric',
+month: 'short',
+day: 'numeric',
+});
+}
+
+function formatTime(date: string) {
+return new Date(date).toLocaleTimeString('en-US', {
+hour: 'numeric',
+minute: '2-digit',
+});
+}
+
+function getPercentage(count: number) {
+if (!stats || stats.totalResponses === 0) {
+return 0;
+}
+return Math.round((count / stats.totalResponses) * 100);
+
+}
+
+const commentsCount = feedbacks.filter(
+(feedback) =>
+feedback.comment && feedback.comment.trim().length > 0,
+).length;
+
+if (loading) {
+return ( <main className="relative flex min-h-screen items-center justify-center overflow-hidden bg-[#03040B] text-white">
+<style dangerouslySetInnerHTML={{ __html: globalCss }} />
+
+    <div
+      aria-hidden
+      className="pointer-events-none absolute left-1/2 top-1/2 h-[32rem] w-[32rem] -translate-x-1/2 -translate-y-1/2 rounded-full bg-cyan-400/[0.06] blur-3xl"
+    />
+
+    <div className="relative flex flex-col items-center gap-6">
+      <div className="relative h-14 w-14">
+        <span className="absolute inset-0 rounded-full border border-white/[0.08]" />
+
+        <span className="absolute inset-0 animate-spin rounded-full border border-transparent border-t-cyan-300 border-r-violet-500" />
+
+        <span className="absolute inset-5 rounded-full bg-cyan-300 shadow-[0_0_20px_rgba(103,232,249,0.8)]" />
       </div>
 
-      {/* ═══════════════════════════════════════════════════════════
-          Nav
-          ═══════════════════════════════════════════════════════════ */}
-      <header className="relative z-50 mx-auto max-w-[110rem] px-5 pt-6 sm:px-8 sm:pt-8">
-        <nav className="flex items-center justify-between rounded-2xl border border-white/[0.06] bg-white/[0.015] px-4 py-3 backdrop-blur-xl sm:px-6">
-          <div className="flex items-center gap-4">
-            <Link
-              href="/organizer"
-              className="text-lg tracking-tight text-[#FAFAFA] transition hover:opacity-80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D4A853]/70 focus-visible:ring-offset-4 focus-visible:ring-offset-[#09090B]"
-              style={display}
-            >
-              Event<span className="text-[#D4A853]">X</span>
-            </Link>
+      <div className="text-center">
+        <p className="font-mono text-[10px] font-bold uppercase tracking-[0.42em] text-cyan-300/70">
+          EventX
+        </p>
 
+        <p className="mt-2 text-sm text-white/40">
+          Loading feedback
+        </p>
+      </div>
+    </div>
+  </main>
+);
+
+}
+
+return ( <main className="relative min-h-screen overflow-x-hidden bg-[#03040B] text-white antialiased">
+<style dangerouslySetInnerHTML={{ __html: globalCss }} />
+
+  {/* Background */}
+  <div className="pointer-events-none fixed inset-0 z-0 overflow-hidden">
+    <div
+      className="absolute -left-[14rem] -top-[16rem] h-[42rem] w-[42rem] rounded-full bg-cyan-400/[0.055] blur-3xl"
+      style={{
+        animation: 'drift 26s ease-in-out infinite',
+      }}
+    />
+
+    <div
+      className="absolute -right-[15rem] top-[16rem] h-[44rem] w-[44rem] rounded-full bg-violet-500/[0.055] blur-3xl"
+      style={{
+        animation: 'driftReverse 30s ease-in-out infinite',
+      }}
+    />
+
+    <div
+      className="absolute bottom-[-18rem] left-[25%] h-[38rem] w-[38rem] rounded-full bg-pink-500/[0.035] blur-3xl"
+      style={{
+        animation: 'drift 34s ease-in-out infinite',
+      }}
+    />
+
+    <div
+      className="absolute inset-0 opacity-[0.045]"
+      style={{
+        backgroundImage:
+          'linear-gradient(rgba(255,255,255,0.16) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,0.16) 1px, transparent 1px)',
+        backgroundSize: '72px 72px',
+        maskImage:
+          'linear-gradient(to bottom, black 0%, black 65%, transparent 100%)',
+        WebkitMaskImage:
+          'linear-gradient(to bottom, black 0%, black 65%, transparent 100%)',
+      }}
+    />
+
+    <div
+      className="absolute inset-0 opacity-[0.018] mix-blend-screen"
+      style={{
+        backgroundImage:
+          "url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.75' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='.7'/%3E%3C/svg%3E\")",
+      }}
+    />
+  </div>
+
+  {/* Navigation */}
+  <header className="relative z-50 mx-auto max-w-[110rem] px-4 pt-4 sm:px-6 sm:pt-6 lg:px-8">
+    <nav className="flex items-center justify-between rounded-2xl border border-white/[0.075] bg-white/[0.025] px-4 py-3 shadow-[0_20px_80px_-40px_rgba(0,0,0,0.8)] backdrop-blur-2xl sm:px-6">
+      <Link
+        href="/organizer"
+        className="group flex items-center gap-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-300/70 focus-visible:ring-offset-4 focus-visible:ring-offset-[#03040B]"
+        style={display}
+      >
+        <span className="relative grid h-9 w-9 place-items-center overflow-hidden rounded-xl border border-cyan-300/25 bg-cyan-300/10 shadow-[0_0_25px_rgba(34,211,238,.15)]">
+          <span
+            className="absolute inset-0 bg-[conic-gradient(from_0deg,transparent,#67e8f9,transparent_35%)] opacity-60"
+            style={{
+              animation: 'orbit 5s linear infinite',
+            }}
+          />
+
+          <span className="relative text-sm font-black text-cyan-200">
+            X
+          </span>
+        </span>
+
+        <span className="text-xl font-black tracking-[-.04em] text-white">
+          Event<span className="text-cyan-300">X</span>
+        </span>
+
+        <span className="ml-1 hidden rounded-full border border-cyan-300/15 bg-cyan-300/[0.05] px-2.5 py-1 font-mono text-[8px] font-bold uppercase tracking-[0.3em] text-cyan-200/60 sm:block">
+          Feedback
+        </span>
+      </Link>
+
+      <div className="flex items-center gap-4 sm:gap-6">
+        <Link
+          href={`/organizer/events/${eventId}/registrations`}
+          className="group hidden items-center gap-2 rounded-full border border-white/[0.10] bg-white/[0.04] px-4 py-2.5 font-mono text-[9px] font-bold uppercase tracking-[0.3em] text-white/55 transition-all duration-300 hover:border-cyan-300/30 hover:bg-cyan-300/[0.06] hover:text-white sm:inline-flex"
+        >
+          Registrations
+          <span className="inline-block transition-transform duration-500 group-hover:translate-x-0.5">
+            ↗
+          </span>
+        </Link>
+
+        <button
+          type="button"
+          onClick={handleLogout}
+          className="group inline-flex items-center gap-2 font-mono text-[9px] font-bold uppercase tracking-[0.32em] text-white/45 transition hover:text-white"
+        >
+          Sign out
+          <span className="inline-block transition-transform duration-500 group-hover:translate-x-0.5">
+            ↗
+          </span>
+        </button>
+      </div>
+    </nav>
+  </header>
+
+  {/* Hero */}
+  <section className="relative z-10 mx-auto max-w-[110rem] px-5 pb-12 pt-12 sm:px-8 sm:pt-16 lg:pb-16 lg:pt-20">
+    <div className="grid gap-12 lg:grid-cols-12 lg:gap-14">
+      <div className="lg:col-span-7 fade-up">
+        <div className="inline-flex items-center gap-3 rounded-full border border-cyan-300/20 bg-cyan-300/[0.05] px-4 py-2 backdrop-blur-md">
+          <span className="relative flex h-1.5 w-1.5">
             <span
-              aria-hidden
-              className="hidden h-4 w-px bg-white/[0.08] sm:block"
+              className="absolute inline-flex h-full w-full rounded-full bg-cyan-300"
+              style={{
+                animation:
+                  'pingSoft 2.4s cubic-bezier(0,0,0.2,1) infinite',
+              }}
             />
 
-            <span
-              className="hidden text-[10px] uppercase tracking-[0.32em] text-[#71717A] sm:inline"
-              style={mono}
-            >
-              Feedback
+            <span className="relative inline-flex h-1.5 w-1.5 rounded-full bg-cyan-300 shadow-[0_0_8px_rgba(103,232,249,0.9)]" />
+          </span>
+
+          <span className="font-mono text-[10px] font-bold uppercase tracking-[0.36em] text-cyan-200/80">
+            After the fact
+          </span>
+        </div>
+
+        <h1 className="mt-8">
+          <span
+            className="block font-black leading-[.98] tracking-[-0.05em] text-white"
+            style={{
+              ...display,
+              fontSize: 'clamp(2.25rem, 5vw, 4.25rem)',
+            }}
+          >
+            What they
+          </span>
+
+          <span
+            className="mt-2 block font-bold italic leading-[1.05] tracking-[-0.04em] text-white/40"
+            style={{
+              ...display,
+              fontSize: 'clamp(1.5rem, 3vw, 2.5rem)',
+            }}
+          >
+            really thought.
+          </span>
+        </h1>
+
+        {stats?.eventTitle && (
+          <p className="mt-6 flex items-center gap-3 font-mono text-[10px] font-bold uppercase tracking-[0.28em] text-white/50">
+            <span className="h-1 w-1 rounded-full bg-cyan-300 shadow-[0_0_6px_rgba(103,232,249,0.9)]" />
+            {stats.eventTitle}
+          </p>
+        )}
+
+        <p className="mt-5 max-w-xl text-sm leading-7 text-white/50 sm:text-base">
+          Read what attendees actually said — unfiltered, in their own
+          words. Every rating tells you something.
+        </p>
+
+        <div className="mt-8 flex flex-wrap items-center gap-x-8 gap-y-3">
+          <Link
+            href={`/organizer/events/${eventId}/registrations`}
+            className="group inline-flex items-center gap-3 rounded-full border border-white/[0.10] bg-white/[0.04] px-5 py-3 font-mono text-[10px] font-bold uppercase tracking-[0.32em] text-white/60 transition-all duration-300 hover:border-cyan-300/30 hover:bg-cyan-300/[0.06] hover:text-white"
+          >
+            <span className="inline-block transition-transform duration-500 group-hover:-translate-x-1">
+              ←
             </span>
-          </div>
+            Back to registrations
+          </Link>
+        </div>
+      </div>
 
-          <div className="flex items-center gap-4 sm:gap-6">
-            <Link
-              href={`/organizer/events/${eventId}/registrations`}
-              className="group hidden items-center gap-2 text-[10px] font-medium uppercase tracking-[0.32em] text-[#A1A1AA] transition hover:text-[#FAFAFA] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D4A853]/70 focus-visible:ring-offset-4 focus-visible:ring-offset-[#09090B] sm:inline-flex"
-              style={mono}
-            >
-              Registrations
-              <span
-                aria-hidden
-                className="inline-block transition-transform duration-500 group-hover:translate-x-0.5"
-              >
-                ↗
-              </span>
-            </Link>
+      {/* Average rating */}
+      <div className="lg:col-span-5 fade-up-2">
+        <div className="relative">
+          <div
+            aria-hidden
+            className="pointer-events-none absolute -inset-[3px] rounded-[2.15rem] opacity-50 blur-xl"
+            style={{
+              background:
+                'conic-gradient(from var(--glow-angle, 0deg), transparent 0deg, transparent 240deg, rgba(103,232,249,.35) 292deg, rgba(139,92,246,.9) 334deg, #ffffff 357deg, transparent 360deg)',
+              animation: 'borderGlow 11s linear infinite',
+            }}
+          />
 
-            <span
+          <div className="relative overflow-hidden rounded-[2rem] border border-white/15 bg-[#131A33]/85 shadow-[0_30px_100px_-50px_rgba(34,211,238,0.35)] backdrop-blur-2xl">
+            <div
               aria-hidden
-              className="hidden h-4 w-px bg-white/[0.08] sm:block"
+              className="pointer-events-none absolute inset-0 z-30 rounded-[2rem] p-px"
+              style={{
+                background:
+                  'conic-gradient(from var(--glow-angle, 0deg), transparent 0deg, transparent 240deg, rgba(103,232,249,.35) 292deg, rgba(139,92,246,.95) 334deg, #ffffff 357deg, transparent 360deg)',
+                WebkitMask:
+                  'linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0)',
+                mask:
+                  'linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0)',
+                WebkitMaskComposite: 'xor',
+                maskComposite: 'exclude',
+                animation: 'borderGlow 11s linear infinite',
+              }}
             />
 
-            <button
-              type="button"
-              onClick={handleLogout}
-              className="group inline-flex items-center gap-2 text-[10px] font-medium uppercase tracking-[0.32em] text-[#A1A1AA] transition hover:text-[#FAFAFA] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D4A853]/70 focus-visible:ring-offset-4 focus-visible:ring-offset-[#09090B]"
-              style={mono}
-            >
-              Sign out
-              <span
-                aria-hidden
-                className="inline-block transition-transform duration-500 group-hover:translate-x-0.5"
-              >
-                ↗
-              </span>
-            </button>
-          </div>
-        </nav>
-      </header>
+            <div className="absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-cyan-300/60 to-transparent" />
 
-      {/* ═══════════════════════════════════════════════════════════
-          Hero — DARK
-          ═══════════════════════════════════════════════════════════ */}
-      <section className="relative z-10 mx-auto max-w-[110rem] px-5 pb-20 pt-16 text-[#FAFAFA] sm:px-8 sm:pt-20 lg:pb-24 lg:pt-24">
-        <div className="grid gap-14 lg:grid-cols-12 lg:gap-16">
-          {/* Left — headline */}
-          <div className="lg:col-span-7 fade-up">
-            <div className="inline-flex items-center gap-3 rounded-full border border-white/[0.08] bg-white/[0.02] px-4 py-2 backdrop-blur-md">
-              <span className="relative flex h-1.5 w-1.5">
-                <span
-                  className="absolute inline-flex h-full w-full rounded-full bg-[#D4A853]"
-                  style={{
-                    animation:
-                      'pingSoft 2.4s cubic-bezier(0,0,0.2,1) infinite',
-                  }}
-                />
-                <span className="relative inline-flex h-1.5 w-1.5 rounded-full bg-[#D4A853]" />
-              </span>
-              <span
-                className="text-[10px] uppercase tracking-[0.36em] text-[#A1A1AA]"
-                style={mono}
-              >
-                After the fact
-              </span>
-            </div>
-
-            <h1 className="mt-10">
-              <span
-                className="block leading-[0.96] tracking-[-0.02em] text-[#FAFAFA]"
-                style={{
-                  ...display,
-                  fontSize: 'clamp(2.5rem, 6vw, 5rem)',
-                }}
-              >
-                What they
-              </span>
-              <span
-                className="mt-3 block italic leading-[1.05] tracking-[-0.01em] text-[#71717A]"
-                style={{
-                  ...display,
-                  fontSize: 'clamp(1.5rem, 3.4vw, 3rem)',
-                }}
-              >
-                really thought.
-              </span>
-            </h1>
-
-            {stats?.eventTitle && (
-              <p
-                className="mt-8 flex items-center gap-3 text-[11px] uppercase tracking-[0.28em] text-[#A1A1AA]"
-                style={mono}
-              >
-                <span className="h-1 w-1 rounded-full bg-[#D4A853]" />
-                {stats.eventTitle}
-              </p>
-            )}
-
-            <p className="mt-6 max-w-xl text-lg leading-relaxed text-[#A1A1AA]">
-              Read what attendees actually said — unfiltered, in
-              their own words. Every rating tells you something.
-            </p>
-
-            <div className="mt-12 flex flex-wrap items-center gap-x-8 gap-y-3">
-              <Link
-                href={`/organizer/events/${eventId}/registrations`}
-                className="group inline-flex items-center gap-3 border-b border-transparent pb-1 text-[10px] font-medium uppercase tracking-[0.32em] text-[#FAFAFA] transition-all duration-500 hover:border-[#D4A853] hover:text-[#D4A853] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D4A853]/70 focus-visible:ring-offset-4 focus-visible:ring-offset-[#09090B]"
-                style={mono}
-              >
-                <span
-                  aria-hidden
-                  className="inline-block transition-transform duration-500 group-hover:-translate-x-1"
-                >
-                  ←
+            <div className="relative p-7 sm:p-9">
+              <div className="flex items-center justify-between">
+                <span className="font-mono text-[10px] font-bold uppercase tracking-[0.36em] text-white/40">
+                  Average rating
                 </span>
-                Back to registrations
-              </Link>
+
+                <span className="relative flex h-1.5 w-1.5">
+                  <span
+                    className="absolute inline-flex h-full w-full rounded-full bg-cyan-300"
+                    style={{
+                      animation:
+                        'pingSoft 2.4s cubic-bezier(0,0,0.2,1) infinite',
+                    }}
+                  />
+
+                  <span className="relative inline-flex h-1.5 w-1.5 rounded-full bg-cyan-300 shadow-[0_0_8px_rgba(103,232,249,0.9)]" />
+                </span>
+              </div>
+
+              <div className="mt-7 flex items-baseline gap-3">
+                <span
+                  className="text-[4.5rem] font-black tabular-nums leading-none tracking-[-0.05em] text-white"
+                  style={display}
+                >
+                  {stats ? stats.averageRating.toFixed(1) : '—'}
+                </span>
+
+                <span className="font-mono text-[10px] font-bold uppercase tracking-[0.32em] text-white/40">
+                  / 5.0
+                </span>
+              </div>
+
+              <div className="mt-5 flex items-center gap-1.5">
+                {[1, 2, 3, 4, 5].map((star) => (
+                  <span
+                    key={star}
+                    aria-hidden
+                    className={
+                      'text-2xl leading-none transition ' +
+                      (stats &&
+                      star <= Math.round(stats.averageRating)
+                        ? 'text-cyan-300 drop-shadow-[0_0_10px_rgba(103,232,249,0.5)]'
+                        : 'text-white/[0.12]')
+                    }
+                  >
+                    ★
+                  </span>
+                ))}
+              </div>
+
+              <div className="mt-4 h-px w-12 bg-gradient-to-r from-cyan-300 to-violet-400" />
+
+              <p className="mt-5 text-sm leading-6 text-white/55">
+                {stats && stats.totalResponses > 0
+                  ? `Based on ${stats.totalResponses} ${
+                      stats.totalResponses === 1
+                        ? 'response'
+                        : 'responses'
+                    } from attendees.`
+                  : 'No ratings submitted yet.'}
+              </p>
             </div>
+
+            <div
+              aria-hidden
+              className="absolute -bottom-24 -right-24 h-56 w-56 rounded-full bg-[radial-gradient(circle,rgba(139,92,246,0.12),transparent_68%)] blur-2xl"
+            />
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  {/* Main content */}
+  <section className="relative z-10 border-t border-white/[0.06]">
+    <div className="mx-auto max-w-[110rem] px-5 pb-24 pt-14 sm:px-8 sm:pt-16">
+      {error && (
+        <div
+          role="alert"
+          className="mb-10 flex items-start gap-3 rounded-2xl border border-rose-300/25 bg-rose-300/[0.08] px-5 py-4 text-sm text-rose-200 fade-up-1"
+        >
+          <span
+            aria-hidden
+            className="mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded-full bg-rose-300/15 text-[10px] font-bold text-rose-200"
+          >
+            !
+          </span>
+
+          <span>{error}</span>
+        </div>
+      )}
+
+      {stats && (
+        <>
+          {/* Stats */}
+          <div className="mb-14 grid gap-3 sm:grid-cols-3 fade-up-1">
+            <MiniStat
+              index="01"
+              label="Total responses"
+              value={String(stats.totalResponses).padStart(2, '0')}
+              accent="cyan"
+            />
+
+            <MiniStat
+              index="02"
+              label="5-star ratings"
+              value={String(
+                stats.ratingDistribution[5],
+              ).padStart(2, '0')}
+              note={`${getPercentage(stats.ratingDistribution[5])}% of all`}
+              accent="violet"
+            />
+
+            <MiniStat
+              index="03"
+              label="Written comments"
+              value={String(commentsCount).padStart(2, '0')}
+              note={
+                stats.totalResponses > 0
+                  ? `${getPercentage(commentsCount)}% of respondents`
+                  : undefined
+              }
+              accent="pink"
+            />
           </div>
 
-          {/* Right — big average rating panel */}
-          <div className="lg:col-span-5 fade-up-2">
-            <div className="relative overflow-hidden rounded-3xl border border-white/[0.06] bg-white/[0.015] backdrop-blur-xl">
-              <div
-                aria-hidden
-                className="absolute inset-x-0 top-0 h-px bg-[linear-gradient(90deg,transparent,rgba(212,168,83,0.5),transparent)]"
-              />
+          <div className="grid gap-14 lg:grid-cols-12 lg:gap-16">
+            {/* Distribution */}
+            <div className="lg:col-span-7 fade-up-2">
+              <p className="font-mono text-[10px] font-bold uppercase tracking-[0.4em] text-cyan-300/60">
+                [ 01 ] — Distribution
+              </p>
 
-              <div className="relative p-8 sm:p-10">
-                <div className="flex items-center justify-between">
-                  <span
-                    className="text-[10px] uppercase tracking-[0.36em] text-[#71717A]"
-                    style={mono}
-                  >
-                    Average rating
-                  </span>
-                  <span className="relative flex h-1.5 w-1.5">
-                    <span
-                      className="absolute inline-flex h-full w-full rounded-full bg-[#D4A853]"
+              <h2
+                className="mt-4 font-black text-white"
+                style={{
+                  ...display,
+                  fontSize: 'clamp(1.75rem, 3.5vw, 2.75rem)',
+                  letterSpacing: '-0.045em',
+                  lineHeight: 1.05,
+                }}
+              >
+                How the room{' '}
+                <span className="font-bold italic text-white/45">
+                  actually felt.
+                </span>
+              </h2>
+
+              <div className="mt-10 space-y-6 rounded-2xl border border-white/[0.10] bg-white/[0.035] p-6 backdrop-blur-xl sm:p-8">
+                {[5, 4, 3, 2, 1].map((rating) => {
+                  const count =
+                    stats.ratingDistribution[
+                      rating as 1 | 2 | 3 | 4 | 5
+                    ];
+
+                  const percentage = getPercentage(count);
+
+                  return (
+                    <div key={rating}>
+                      <div className="mb-3 flex items-baseline justify-between">
+                        <div className="flex items-center gap-3">
+                          <span
+                            className="w-6 text-lg font-black tabular-nums text-white"
+                            style={display}
+                          >
+                            {rating}
+                          </span>
+
+                          <span
+                            aria-hidden
+                            className="text-sm text-cyan-300"
+                          >
+                            ★
+                          </span>
+                        </div>
+
+                        <div className="flex items-baseline gap-4">
+                          <span className="font-mono text-[10px] font-bold uppercase tracking-[0.24em] text-white/45">
+                            {count}{' '}
+                            {count === 1
+                              ? 'response'
+                              : 'responses'}
+                          </span>
+
+                          <span className="w-10 text-right font-mono text-[10px] font-bold tabular-nums tracking-[0.12em] text-white/85">
+                            {percentage}%
+                          </span>
+                        </div>
+                      </div>
+
+                      <div className="relative h-2 w-full overflow-hidden rounded-full bg-white/[0.06]">
+                        <div
+                          className="bar-grow h-full rounded-full"
+                          style={{
+                            width: `${percentage}%`,
+                            background:
+                              'linear-gradient(90deg, #22D3EE, #8B5CF6)',
+                          }}
+                        />
+                      </div>
+                    </div>
+                  );
+                })}
+
+                {stats.totalResponses === 0 && (
+                  <p className="mt-8 text-center text-sm leading-relaxed text-white/50">
+                    No ratings yet — participants will appear here as
+                    they submit.
+                  </p>
+                )}
+              </div>
+            </div>
+
+            {/* Summary */}
+            <div className="lg:col-span-5 fade-up-2">
+              <div className="lg:sticky lg:top-28">
+                <div className="relative">
+                  <div
+                    aria-hidden
+                    className="pointer-events-none absolute -inset-[3px] rounded-[2.15rem] opacity-50 blur-xl"
+                    style={{
+                      background:
+                        'conic-gradient(from var(--glow-angle, 0deg), transparent 0deg, transparent 240deg, rgba(103,232,249,.35) 292deg, rgba(139,92,246,.9) 334deg, #ffffff 357deg, transparent 360deg)',
+                      animation: 'borderGlow 11s linear infinite',
+                    }}
+                  />
+
+                  <div className="relative overflow-hidden rounded-[2rem] border border-white/15 bg-[#131A33]/85 p-7 shadow-[0_30px_100px_-50px_rgba(34,211,238,0.35)] backdrop-blur-2xl sm:p-8">
+                    <div
+                      aria-hidden
+                      className="pointer-events-none absolute inset-0 z-30 rounded-[2rem] p-px"
                       style={{
-                        animation:
-                          'pingSoft 2.4s cubic-bezier(0,0,0.2,1) infinite',
+                        background:
+                          'conic-gradient(from var(--glow-angle, 0deg), transparent 0deg, transparent 240deg, rgba(103,232,249,.35) 292deg, rgba(139,92,246,.95) 334deg, #ffffff 357deg, transparent 360deg)',
+                        WebkitMask:
+                          'linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0)',
+                        mask:
+                          'linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0)',
+                        WebkitMaskComposite: 'xor',
+                        maskComposite: 'exclude',
+                        animation: 'borderGlow 11s linear infinite',
                       }}
                     />
-                    <span className="relative inline-flex h-1.5 w-1.5 rounded-full bg-[#D4A853]" />
-                  </span>
-                </div>
 
-                {/* Big number */}
-                <div className="mt-8 flex items-baseline gap-3">
-                  <span
-                    className="text-8xl tabular-nums leading-none tracking-[-0.03em] text-[#FAFAFA]"
-                    style={display}
-                  >
-                    {stats ? stats.averageRating.toFixed(1) : '—'}
-                  </span>
-                  <span
-                    className="text-[10px] uppercase tracking-[0.32em] text-[#71717A]"
-                    style={mono}
-                  >
-                    / 5.0
-                  </span>
-                </div>
+                    <div className="absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-cyan-300/60 to-transparent" />
 
-                {/* Star row */}
-                <div className="mt-6 flex items-center gap-1.5">
-                  {[1, 2, 3, 4, 5].map((star) => (
-                    <span
-                      key={star}
-                      aria-hidden
-                      className={
-                        'text-2xl leading-none transition ' +
-                        (stats &&
-                        star <= Math.round(stats.averageRating)
-                          ? 'text-[#D4A853]'
-                          : 'text-white/[0.12]')
-                      }
+                    <p className="font-mono text-[10px] font-bold uppercase tracking-[0.4em] text-cyan-300/60">
+                      [ 02 ] — Summary
+                    </p>
+
+                    <h3
+                      className="mt-4 font-black text-white"
+                      style={{
+                        ...display,
+                        fontSize:
+                          'clamp(1.375rem, 2.8vw, 1.75rem)',
+                        letterSpacing: '-0.04em',
+                        lineHeight: 1.05,
+                      }}
                     >
-                      ★
-                    </span>
-                  ))}
+                      Satisfaction{' '}
+                      <span className="font-bold italic text-white/45">
+                        at a glance.
+                      </span>
+                    </h3>
+
+                    <div className="mt-7 h-px bg-white/[0.10]" />
+
+                    <div className="mt-7">
+                      <p className="font-mono text-[10px] font-bold uppercase tracking-[0.32em] text-white/45">
+                        Positive (4–5 stars)
+                      </p>
+
+                      <div className="mt-3 flex items-baseline gap-2">
+                        <span
+                          className="text-6xl font-black tabular-nums leading-none tracking-[-0.05em] text-cyan-200"
+                          style={display}
+                        >
+                          {getPercentage(
+                            stats.ratingDistribution[4] +
+                              stats.ratingDistribution[5],
+                          )}
+                        </span>
+
+                        <span
+                          className="text-lg font-black text-cyan-200"
+                          style={display}
+                        >
+                          %
+                        </span>
+                      </div>
+
+                      <div className="mt-3 h-1 w-full overflow-hidden rounded-full bg-white/[0.06]">
+                        <div
+                          className="bar-grow h-full rounded-full bg-gradient-to-r from-cyan-300 to-violet-400"
+                          style={{
+                            width: `${getPercentage(
+                              stats.ratingDistribution[4] +
+                                stats.ratingDistribution[5],
+                            )}%`,
+                          }}
+                        />
+                      </div>
+                    </div>
+
+                    <div className="mt-7 h-px bg-white/[0.10]" />
+
+                    <div className="mt-7">
+                      <p className="font-mono text-[10px] font-bold uppercase tracking-[0.32em] text-white/45">
+                        Critical (1–2 stars)
+                      </p>
+
+                      <div className="mt-3 flex items-baseline gap-2">
+                        <span
+                          className="text-4xl font-black tabular-nums leading-none tracking-[-0.05em] text-white/85"
+                          style={display}
+                        >
+                          {getPercentage(
+                            stats.ratingDistribution[1] +
+                              stats.ratingDistribution[2],
+                          )}
+                        </span>
+
+                        <span
+                          className="text-base font-black text-white/40"
+                          style={display}
+                        >
+                          %
+                        </span>
+                      </div>
+
+                      <div className="mt-3 h-1 w-full overflow-hidden rounded-full bg-white/[0.06]">
+                        <div
+                          className="bar-grow h-full rounded-full bg-white/40"
+                          style={{
+                            width: `${getPercentage(
+                              stats.ratingDistribution[1] +
+                                stats.ratingDistribution[2],
+                            )}%`,
+                          }}
+                        />
+                      </div>
+                    </div>
+                  </div>
                 </div>
 
-                <div className="mt-3 h-px w-12 bg-[#D4A853]" />
-
-                <p className="mt-6 text-sm leading-relaxed text-[#A1A1AA]">
-                  {stats && stats.totalResponses > 0
-                    ? `Based on ${stats.totalResponses} ${
-                        stats.totalResponses === 1
-                          ? 'response'
-                          : 'responses'
-                      } from attendees.`
-                    : 'No ratings submitted yet.'}
+                <p className="mt-6 text-center font-mono text-[10px] font-bold uppercase tracking-[0.32em] text-white/40">
+                  Stats are live · Refresh to update
                 </p>
               </div>
             </div>
           </div>
-        </div>
-      </section>
 
-      {/* ═══════════════════════════════════════════════════════════
-          LIGHT HALF — stats + comments on cream
-          ═══════════════════════════════════════════════════════════ */}
-      <section className="relative z-10">
-        <div className="h-px bg-[linear-gradient(90deg,transparent,rgba(212,168,83,0.7),transparent)]" />
+          {/* Comments */}
+          <div className="mt-20">
+            <div className="mb-12 flex flex-wrap items-end justify-between gap-6">
+              <div className="fade-up">
+                <p className="font-mono text-[10px] font-bold uppercase tracking-[0.4em] text-cyan-300/60">
+                  [ 03 ] — In their words
+                </p>
 
-        <div className="bg-[#F5F2EA] text-[#0A0A0A]">
-          <div className="mx-auto max-w-[110rem] px-5 pb-28 pt-20 sm:px-8 sm:pb-32 sm:pt-24">
-            {/* Error */}
-            {error && (
-              <div
-                role="alert"
-                className="mb-12 flex items-start gap-3 rounded-xl border border-[#9A3E2A]/25 bg-[#9A3E2A]/[0.06] px-5 py-4 text-sm text-[#7C2E1E]"
-              >
-                <span
-                  aria-hidden
-                  className="mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded-full bg-[#9A3E2A]/15 text-[10px] font-bold text-[#9A3E2A]"
+                <h2
+                  className="mt-4 font-black text-white"
+                  style={{
+                    ...display,
+                    fontSize:
+                      'clamp(1.75rem, 3.5vw, 2.75rem)',
+                    letterSpacing: '-0.045em',
+                    lineHeight: 1.05,
+                  }}
                 >
-                  !
-                </span>
-                <span>{error}</span>
+                  What they said,{' '}
+                  <span className="font-bold italic text-white/45">
+                    unfiltered.
+                  </span>
+                </h2>
               </div>
-            )}
 
-            {stats && (
-              <>
-                {/* ── Mini stat strip ────────────────────────────── */}
-                <div className="mb-16 grid gap-px overflow-hidden rounded-2xl border border-black/[0.08] bg-black/[0.08] sm:grid-cols-3">
-                  <MiniStat
-                    index="01"
-                    label="Total responses"
-                    value={String(stats.totalResponses).padStart(2, '0')}
-                  />
-                  <MiniStat
-                    index="02"
-                    label="5-star ratings"
-                    value={String(stats.ratingDistribution[5]).padStart(2, '0')}
-                    note={`${getPercentage(stats.ratingDistribution[5])}% of all`}
-                  />
-                  <MiniStat
-                    index="03"
-                    label="Written comments"
-                    value={String(commentsCount).padStart(2, '0')}
-                    note={
-                      stats.totalResponses > 0
-                        ? `${getPercentage(commentsCount)}% of respondents`
-                        : undefined
-                    }
-                  />
-                </div>
+              <p className="font-mono text-[10px] font-bold uppercase tracking-[0.32em] text-white/40">
+                {String(feedbacks.length).padStart(2, '0')}{' '}
+                {feedbacks.length === 1
+                  ? 'response'
+                  : 'responses'}
+              </p>
+            </div>
 
-                {/* ── Distribution + summary ─────────────────────── */}
-                <div className="grid gap-14 lg:grid-cols-12 lg:gap-16">
-                  {/* Distribution */}
-                  <div className="lg:col-span-7">
-                    <p
-                      className="text-[10px] uppercase tracking-[0.4em] text-[#A1A1AA]"
-                      style={mono}
-                    >
-                      [ 01 ] — Distribution
-                    </p>
+            {feedbacks.length === 0 ? (
+              <EmptyComments />
+            ) : (
+              <div className="space-y-4">
+                {feedbacks.map((feedback, index) => {
+                  const hasComment =
+                    feedback.comment &&
+                    feedback.comment.trim().length > 0;
 
-                    <h2
-                      className="mt-5 text-[#0A0A0A]"
+                  return (
+                    <article
+                      key={feedback.id}
+                      className="group relative"
                       style={{
-                        ...display,
-                        fontSize: 'clamp(1.75rem, 3.6vw, 2.5rem)',
-                        letterSpacing: '-0.02em',
-                        lineHeight: 1.05,
+                        animation: `fadeUp .45s ease-out ${
+                          index * 45
+                        }ms both`,
                       }}
                     >
-                      How the room
-                      <br />
-                      <span className="italic text-[#71717A]">
-                        actually felt.
-                      </span>
-                    </h2>
+                      <div
+                        aria-hidden
+                        className="pointer-events-none absolute -inset-[2px] rounded-[1.9rem] opacity-25 blur-lg transition-opacity duration-700 group-hover:opacity-80"
+                        style={{
+                          background:
+                            'conic-gradient(from var(--glow-angle, 0deg), transparent 0deg, transparent 240deg, rgba(103,232,249,.35) 292deg, rgba(139,92,246,.9) 334deg, #ffffff 357deg, transparent 360deg)',
+                          animation:
+                            'borderGlow 11s linear infinite',
+                        }}
+                      />
 
-                    <div className="mt-12 space-y-7">
-                      {[5, 4, 3, 2, 1].map((rating) => {
-                        const count =
-                          stats.ratingDistribution[
-                            rating as 1 | 2 | 3 | 4 | 5
-                          ];
-                        const percentage = getPercentage(count);
-
-                        return (
-                          <div key={rating}>
-                            <div className="mb-3 flex items-baseline justify-between">
-                              <div className="flex items-center gap-3">
-                                <span
-                                  className="w-6 text-lg tabular-nums text-[#0A0A0A]"
-                                  style={display}
-                                >
-                                  {rating}
-                                </span>
-                                <span
-                                  aria-hidden
-                                  className="text-sm text-[#8B6914]"
-                                >
-                                  ★
-                                </span>
-                              </div>
-
-                              <div
-                                className="flex items-baseline gap-4"
-                                style={mono}
-                              >
-                                <span className="text-[10px] uppercase tracking-[0.24em] text-[#A1A1AA]">
-                                  {count}{' '}
-                                  {count === 1 ? 'response' : 'responses'}
-                                </span>
-                                <span className="w-10 text-right text-[10px] tabular-nums tracking-[0.12em] text-[#0A0A0A]">
-                                  {percentage}%
-                                </span>
-                              </div>
-                            </div>
-
-                            {/* Bar */}
-                            <div className="relative h-2 w-full overflow-hidden rounded-full bg-black/[0.06]">
-                              <div
-                                className="bar-grow h-full rounded-full"
-                                style={{
-                                  width: `${percentage}%`,
-                                  background:
-                                    'linear-gradient(90deg, #A8801F, #D4A853)',
-                                }}
-                              />
-                            </div>
-                          </div>
-                        );
-                      })}
-                    </div>
-
-                    {stats.totalResponses === 0 && (
-                      <p className="mt-10 text-center text-sm leading-relaxed text-[#A1A1AA]">
-                        No ratings yet — participants will appear
-                        here as they submit.
-                      </p>
-                    )}
-                  </div>
-
-                  {/* Summary card */}
-                  <div className="lg:col-span-5">
-                    <div className="lg:sticky lg:top-28">
-                      <div className="relative overflow-hidden rounded-3xl border border-black/[0.08] bg-white p-8">
+                      <div className="relative overflow-hidden rounded-[1.75rem] border border-white/15 bg-[#131A33]/85 p-6 backdrop-blur-2xl sm:p-7">
                         <div
                           aria-hidden
-                          className="absolute inset-x-0 top-0 h-px bg-[linear-gradient(90deg,transparent,rgba(139,105,20,0.5),transparent)]"
-                        />
-                        <span
-                          aria-hidden
-                          className="pointer-events-none absolute right-6 top-6 h-3 w-3 border-r border-t border-[#8B6914]/40"
-                        />
-
-                        <p
-                          className="text-[10px] uppercase tracking-[0.4em] text-[#A1A1AA]"
-                          style={mono}
-                        >
-                          [ 02 ] — Summary
-                        </p>
-
-                        <h3
-                          className="mt-4 text-[#0A0A0A]"
+                          className="pointer-events-none absolute inset-0 z-30 rounded-[1.75rem] p-px"
                           style={{
-                            ...display,
-                            fontSize: 'clamp(1.375rem, 2.8vw, 1.875rem)',
-                            letterSpacing: '-0.02em',
-                            lineHeight: 1.1,
+                            background:
+                              'conic-gradient(from var(--glow-angle, 0deg), transparent 0deg, transparent 240deg, rgba(103,232,249,.35) 292deg, rgba(139,92,246,.95) 334deg, #ffffff 357deg, transparent 360deg)',
+                            WebkitMask:
+                              'linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0)',
+                            mask:
+                              'linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0)',
+                            WebkitMaskComposite: 'xor',
+                            maskComposite: 'exclude',
+                            animation:
+                              'borderGlow 11s linear infinite',
                           }}
-                        >
-                          Satisfaction
-                          <br />
-                          <span className="italic text-[#71717A]">
-                            at a glance.
-                          </span>
-                        </h3>
+                        />
 
-                        {/* Divider */}
-                        <div className="mt-8 h-px bg-black/[0.08]" />
+                        <div className="absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-cyan-300/60 to-transparent" />
 
-                        {/* Big percentage — positive */}
-                        <div className="mt-8">
-                          <p
-                            className="text-[10px] uppercase tracking-[0.32em] text-[#A1A1AA]"
-                            style={mono}
-                          >
-                            Positive (4–5 stars)
-                          </p>
-
-                          <div className="mt-3 flex items-baseline gap-2">
-                            <span
-                              className="text-6xl tabular-nums leading-none tracking-[-0.02em] text-[#8B6914]"
-                              style={display}
-                            >
-                              {getPercentage(
-                                stats.ratingDistribution[4] +
-                                  stats.ratingDistribution[5],
-                              )}
-                            </span>
-                            <span
-                              className="text-lg text-[#8B6914]"
-                              style={display}
-                            >
-                              %
-                            </span>
-                          </div>
-
-                          <div className="mt-3 h-1 w-full overflow-hidden rounded-full bg-black/[0.06]">
-                            <div
-                              className="bar-grow h-full rounded-full bg-[#8B6914]"
-                              style={{
-                                width: `${getPercentage(
-                                  stats.ratingDistribution[4] +
-                                    stats.ratingDistribution[5],
-                                )}%`,
-                              }}
-                            />
-                          </div>
-                        </div>
-
-                        {/* Divider */}
-                        <div className="mt-8 h-px bg-black/[0.08]" />
-
-                        {/* Negative */}
-                        <div className="mt-8">
-                          <p
-                            className="text-[10px] uppercase tracking-[0.32em] text-[#A1A1AA]"
-                            style={mono}
-                          >
-                            Critical (1–2 stars)
-                          </p>
-
-                          <div className="mt-3 flex items-baseline gap-2">
-                            <span
-                              className="text-4xl tabular-nums leading-none tracking-[-0.02em] text-[#0A0A0A]"
-                              style={display}
-                            >
-                              {getPercentage(
-                                stats.ratingDistribution[1] +
-                                  stats.ratingDistribution[2],
-                              )}
-                            </span>
-                            <span
-                              className="text-base text-[#71717A]"
-                              style={display}
-                            >
-                              %
-                            </span>
-                          </div>
-
-                          <div className="mt-3 h-1 w-full overflow-hidden rounded-full bg-black/[0.06]">
-                            <div
-                              className="bar-grow h-full rounded-full bg-[#0A0A0A]/60"
-                              style={{
-                                width: `${getPercentage(
-                                  stats.ratingDistribution[1] +
-                                    stats.ratingDistribution[2],
-                                )}%`,
-                              }}
-                            />
-                          </div>
-                        </div>
-                      </div>
-
-                      <p
-                        className="mt-6 text-center text-[10px] uppercase tracking-[0.32em] text-[#A1A1AA]"
-                        style={mono}
-                      >
-                        Stats are live · Refresh to update
-                      </p>
-                    </div>
-                  </div>
-                </div>
-
-                {/* ── Comments ───────────────────────────────────── */}
-                <div className="mt-24">
-                  {/* Section header */}
-                  <div className="mb-14 flex flex-wrap items-end justify-between gap-6">
-                    <div>
-                      <p
-                        className="text-[10px] uppercase tracking-[0.4em] text-[#A1A1AA]"
-                        style={mono}
-                      >
-                        [ 03 ] — In their words
-                      </p>
-                      <h2
-                        className="mt-4 text-[#0A0A0A]"
-                        style={{
-                          ...display,
-                          fontSize: 'clamp(1.875rem, 4vw, 3rem)',
-                          letterSpacing: '-0.02em',
-                          lineHeight: 1.05,
-                        }}
-                      >
-                        What they said,
-                        <br />
-                        <span className="italic text-[#71717A]">
-                          unfiltered.
-                        </span>
-                      </h2>
-                    </div>
-
-                    <p
-                      className="text-[10px] uppercase tracking-[0.32em] text-[#A1A1AA]"
-                      style={mono}
-                    >
-                      {String(feedbacks.length).padStart(2, '0')}{' '}
-                      {feedbacks.length === 1 ? 'response' : 'responses'}
-                    </p>
-                  </div>
-
-                  {/* Comments list */}
-                  {feedbacks.length === 0 ? (
-                    <EmptyComments />
-                  ) : (
-                    <div className="border-t border-black/[0.1]">
-                      {feedbacks.map((feedback, i) => {
-                        const hasComment =
-                          feedback.comment &&
-                          feedback.comment.trim().length > 0;
-
-                        return (
-                          <article
-                            key={feedback.id}
-                            className="group border-b border-black/[0.08] py-10 transition-colors duration-500 hover:border-black/[0.15]"
-                          >
-                            <div className="grid gap-8 lg:grid-cols-12 lg:gap-10">
-                              {/* Left — person + rating */}
-                              <div className="lg:col-span-3">
-                                <div className="flex items-baseline gap-3">
-                                  <span
-                                    className="text-[10px] uppercase tracking-[0.32em] text-[#A1A1AA] transition group-hover:text-[#8B6914]"
-                                    style={mono}
-                                  >
-                                    {String(i + 1).padStart(2, '0')}
-                                  </span>
-                                  <span
-                                    className="text-[10px] uppercase tracking-[0.28em] text-[#71717A]"
-                                    style={mono}
-                                  >
-                                    {formatDate(feedback.createdAt)}
-                                  </span>
-                                </div>
-
-                                <div className="mt-5 flex items-center gap-4">
-                                  {feedback.user.avatar ? (
-                                    <img
-                                      src={feedback.user.avatar}
-                                      alt={feedback.user.name}
-                                      className="h-12 w-12 rounded-full border border-black/[0.08] object-cover"
-                                    />
-                                  ) : (
-                                    <div
-                                      className="flex h-12 w-12 items-center justify-center rounded-full border border-[#8B6914]/30 bg-[#8B6914]/[0.08] text-lg text-[#8B6914]"
-                                      style={display}
-                                    >
-                                      {feedback.user.name
-                                        .charAt(0)
-                                        .toUpperCase()}
-                                    </div>
-                                  )}
-
-                                  <div className="min-w-0">
-                                    <p
-                                      className="truncate text-base text-[#0A0A0A]"
-                                      style={display}
-                                    >
-                                      {feedback.user.name}
-                                    </p>
-                                    <p
-                                      className="mt-0.5 truncate text-[10px] uppercase tracking-[0.2em] text-[#A1A1AA]"
-                                      style={mono}
-                                    >
-                                      {feedback.user.email}
-                                    </p>
-                                  </div>
-                                </div>
-
-                                {/* Stars */}
-                                <div className="mt-5 flex items-center gap-1">
-                                  {[1, 2, 3, 4, 5].map((star) => (
-                                    <span
-                                      key={star}
-                                      aria-hidden
-                                      className={
-                                        'text-base leading-none ' +
-                                        (star <= feedback.rating
-                                          ? 'text-[#8B6914]'
-                                          : 'text-black/[0.12]')
-                                      }
-                                    >
-                                      ★
-                                    </span>
-                                  ))}
-                                  <span
-                                    className="ml-2 text-[10px] uppercase tracking-[0.24em] text-[#A1A1AA]"
-                                    style={mono}
-                                  >
-                                    {feedback.rating}.0
-                                  </span>
-                                </div>
-                              </div>
-
-                              {/* Right — comment */}
-                              <div className="lg:col-span-9">
-                                {hasComment ? (
-                                  <blockquote className="relative">
-                                    {/* Opening quote mark */}
-                                    <span
-                                      aria-hidden
-                                      className="pointer-events-none absolute -left-2 -top-3 select-none text-5xl leading-none text-[#8B6914]/25"
-                                      style={display}
-                                    >
-                                      &ldquo;
-                                    </span>
-
-                                    <p
-                                      className="pl-6 text-lg leading-relaxed text-[#0A0A0A] sm:text-xl"
-                                      style={display}
-                                    >
-                                      {feedback.comment}
-                                    </p>
-                                  </blockquote>
-                                ) : (
-                                  <p className="text-sm italic text-[#A1A1AA]">
-                                    No written comment — rating only.
-                                  </p>
+                        <div className="relative grid gap-6 lg:grid-cols-12 lg:gap-8">
+                          <div className="lg:col-span-3">
+                            <div className="flex items-baseline gap-3">
+                              <span className="font-mono text-[10px] font-bold uppercase tracking-[0.32em] text-cyan-300/70">
+                                {String(index + 1).padStart(
+                                  2,
+                                  '0',
                                 )}
+                              </span>
 
-                                <p
-                                  className="mt-6 flex items-center gap-3 text-[10px] uppercase tracking-[0.28em] text-[#A1A1AA]"
-                                  style={mono}
+                              <span className="font-mono text-[10px] font-bold uppercase tracking-[0.28em] text-white/40">
+                                {formatDate(
+                                  feedback.createdAt,
+                                )}
+                              </span>
+                            </div>
+
+                            <div className="mt-5 flex items-center gap-4">
+                              {feedback.user.avatar ? (
+                                <img
+                                  src={feedback.user.avatar}
+                                  alt={feedback.user.name}
+                                  className="h-12 w-12 rounded-full border border-white/15 object-cover"
+                                />
+                              ) : (
+                                <div
+                                  className="flex h-12 w-12 items-center justify-center rounded-full border border-cyan-300/30 bg-cyan-300/[0.10] text-lg font-black text-cyan-200"
+                                  style={display}
                                 >
-                                  <span className="h-1 w-1 rounded-full bg-[#8B6914]/60" />
-                                  Submitted at {formatTime(feedback.createdAt)}
+                                  {feedback.user.name
+                                    .charAt(0)
+                                    .toUpperCase()}
+                                </div>
+                              )}
+
+                              <div className="min-w-0">
+                                <p
+                                  className="truncate text-base font-black tracking-[-0.035em] text-white"
+                                  style={display}
+                                >
+                                  {feedback.user.name}
+                                </p>
+
+                                <p className="mt-0.5 truncate font-mono text-[10px] font-bold uppercase tracking-[0.2em] text-white/40">
+                                  {feedback.user.email}
                                 </p>
                               </div>
                             </div>
-                          </article>
-                        );
-                      })}
-                    </div>
-                  )}
-                </div>
-              </>
+
+                            <div className="mt-5 flex items-center gap-1">
+                              {[1, 2, 3, 4, 5].map(
+                                (star) => (
+                                  <span
+                                    key={star}
+                                    aria-hidden
+                                    className={
+                                      'text-base leading-none ' +
+                                      (star <= feedback.rating
+                                        ? 'text-cyan-300 drop-shadow-[0_0_6px_rgba(103,232,249,0.6)]'
+                                        : 'text-white/[0.12]')
+                                    }
+                                  >
+                                    ★
+                                  </span>
+                                ),
+                              )}
+
+                              <span className="ml-2 font-mono text-[10px] font-bold uppercase tracking-[0.24em] text-white/45">
+                                {feedback.rating}.0
+                              </span>
+                            </div>
+                          </div>
+
+                          <div className="lg:col-span-9">
+                            {hasComment ? (
+                              <blockquote className="relative">
+                                <span
+                                  aria-hidden
+                                  className="pointer-events-none absolute -left-1 -top-3 select-none text-5xl leading-none text-cyan-300/25"
+                                  style={display}
+                                >
+                                  &ldquo;
+                                </span>
+
+                                <p
+                                  className="pl-6 text-base leading-7 text-white/85 sm:text-lg sm:leading-8"
+                                  style={display}
+                                >
+                                  {feedback.comment}
+                                </p>
+                              </blockquote>
+                            ) : (
+                              <p className="text-sm italic text-white/40">
+                                No written comment — rating
+                                only.
+                              </p>
+                            )}
+
+                            <p className="mt-5 flex items-center gap-3 font-mono text-[10px] font-bold uppercase tracking-[0.28em] text-white/40">
+                              <span className="h-1 w-1 rounded-full bg-cyan-300/70" />
+                              Submitted at{' '}
+                              {formatTime(
+                                feedback.createdAt,
+                              )}
+                            </p>
+                          </div>
+                        </div>
+                      </div>
+                    </article>
+                  );
+                })}
+              </div>
             )}
           </div>
-        </div>
-      </section>
-
-      {/* ═══════════════════════════════════════════════════════════
-          Footer — DARK
-          ═══════════════════════════════════════════════════════════ */}
-      <footer className="relative z-10 bg-[#09090B]">
-        <div
-          aria-hidden
-          className="h-px bg-[linear-gradient(90deg,transparent,rgba(212,168,83,0.5),transparent)]"
-        />
-
-        <div className="mx-auto max-w-[110rem] px-5 py-10 sm:px-8">
-          <div className="flex flex-col items-center justify-between gap-4 sm:flex-row">
-            <p
-              className="text-[10px] uppercase tracking-[0.32em] text-[#52525B]"
-              style={mono}
-            >
-              © 2026 EventX · Organizer workspace
-            </p>
-            <p
-              className="text-[10px] uppercase tracking-[0.32em] text-[#52525B]"
-              style={mono}
-            >
-              Feedback · {stats?.totalResponses ?? 0} responses
-            </p>
-          </div>
-        </div>
-      </footer>
-    </main>
-  );
-}
-
-/* ═══════════════════════════════════════════════════════════════
-   Mini stat cell
-   ═══════════════════════════════════════════════════════════════ */
-
-function MiniStat({
-  index,
-  label,
-  value,
-  note,
-}: {
-  index: string;
-  label: string;
-  value: string;
-  note?: string;
-}) {
-  return (
-    <div className="bg-[#F5F2EA] px-6 py-8 sm:px-8 sm:py-10">
-      <div className="flex items-baseline justify-between">
-        <p
-          className="text-[10px] uppercase tracking-[0.32em] text-[#A1A1AA]"
-          style={mono}
-        >
-          {label}
-        </p>
-        <span
-          aria-hidden
-          className="text-[9px] uppercase tracking-[0.28em] text-[#D4D4D8]"
-          style={mono}
-        >
-          {index}
-        </span>
-      </div>
-
-      <p
-        className="mt-6 text-5xl tabular-nums leading-none tracking-[-0.02em] text-[#0A0A0A]"
-        style={display}
-      >
-        {value}
-      </p>
-
-      {note && (
-        <p
-          className="mt-3 text-[10px] uppercase tracking-[0.24em] text-[#8B6914]"
-          style={mono}
-        >
-          {note}
-        </p>
+        </>
       )}
     </div>
-  );
-}
+  </section>
 
-/* ═══════════════════════════════════════════════════════════════
-   Empty comments
-   ═══════════════════════════════════════════════════════════════ */
-
-function EmptyComments() {
-  return (
-    <div className="relative overflow-hidden rounded-3xl border border-black/[0.08] bg-white px-8 py-24 text-center">
-      <div
-        aria-hidden
-        className="absolute inset-x-0 top-0 h-px bg-[linear-gradient(90deg,transparent,rgba(139,105,20,0.5),transparent)]"
-      />
-      <div
-        aria-hidden
-        className="absolute -top-24 left-1/2 h-64 w-64 -translate-x-1/2 rounded-full bg-[radial-gradient(circle,rgba(139,105,20,0.2),transparent_65%)] blur-3xl"
-      />
-
-      <div className="relative mx-auto max-w-lg">
-        <p
-          className="text-[10px] uppercase tracking-[0.42em] text-[#A1A1AA]"
-          style={mono}
+  {/* Footer */}
+  <footer className="relative z-10 border-t border-white/[0.06]">
+    <div className="mx-auto max-w-[110rem] px-5 py-10 sm:px-8">
+      <div className="flex flex-col items-center justify-between gap-4 sm:flex-row">
+        <Link
+          href="/organizer"
+          className="group flex items-center gap-2"
+          style={display}
         >
-          — Silence —
-        </p>
+          <span className="relative grid h-8 w-8 place-items-center overflow-hidden rounded-lg border border-cyan-300/25 bg-cyan-300/10">
+            <span
+              className="absolute inset-0 bg-[conic-gradient(from_0deg,transparent,#67e8f9,transparent_35%)] opacity-60"
+              style={{
+                animation: 'orbit 5s linear infinite',
+              }}
+            />
 
-        <h3 className="mt-8">
-          <span
-            className="block text-4xl leading-[1.05] tracking-[-0.02em] text-[#0A0A0A] sm:text-5xl"
-            style={display}
-          >
-            Nobody has
+            <span className="relative text-xs font-black text-cyan-200">
+              X
+            </span>
           </span>
-          <span
-            className="mt-2 block text-4xl italic leading-[1.05] tracking-[-0.01em] text-[#71717A] sm:text-5xl"
-            style={display}
-          >
-            said a word.
-          </span>
-        </h3>
 
-        <p className="mx-auto mt-8 max-w-sm text-sm leading-relaxed text-[#52525B]">
-          Feedback appears here as participants submit their
-          thoughts after the event. Sit tight.
+          <span className="text-lg font-black tracking-[-0.04em] text-white">
+            Event<span className="text-cyan-300">X</span>
+          </span>
+
+          <span className="ml-1 font-mono text-[8px] font-bold uppercase tracking-[0.3em] text-white/35">
+            Organizer workspace
+          </span>
+        </Link>
+
+        <p className="font-mono text-[10px] font-bold uppercase tracking-[0.32em] text-white/30">
+          Feedback · {stats?.totalResponses ?? 0} responses
         </p>
       </div>
     </div>
-  );
+  </footer>
+</main>
+);
+}
+
+function MiniStat({
+index,
+label,
+value,
+note,
+accent,
+}: {
+index: string;
+label: string;
+value: string;
+note?: string;
+accent: 'cyan' | 'violet' | 'pink';
+}) {
+const accentMap = {
+cyan: {
+dot: 'bg-cyan-300',
+glow: 'shadow-[0_0_14px_rgba(103,232,249,0.8)]',
+text: 'text-cyan-200',
+},
+violet: {
+dot: 'bg-violet-300',
+glow: 'shadow-[0_0_14px_rgba(167,139,250,0.8)]',
+text: 'text-violet-200',
+},
+pink: {
+dot: 'bg-pink-300',
+glow: 'shadow-[0_0_14px_rgba(249,168,212,0.8)]',
+text: 'text-pink-200',
+},
+};
+
+const colors = accentMap[accent];
+
+return ( <div className="group relative overflow-hidden rounded-2xl border border-white/[0.10] bg-white/[0.04] p-5 backdrop-blur-xl transition duration-500 hover:border-white/[0.18] hover:bg-white/[0.06] sm:p-6">
+<div
+aria-hidden
+className={`absolute -right-10 -top-10 h-32 w-32 rounded-full blur-[70px] ${
+          accent === 'cyan'
+            ? 'bg-cyan-400/[0.12]'
+            : accent === 'violet'
+              ? 'bg-violet-500/[0.12]'
+              : 'bg-pink-500/[0.12]'
+        }`}
+/>
+
+  <div className="relative flex items-baseline justify-between">
+    <p className="font-mono text-[10px] font-bold uppercase tracking-[0.32em] text-white/45">
+      {label}
+    </p>
+
+    <div className="flex items-center gap-2">
+      <span
+        className={`h-1.5 w-1.5 rounded-full ${colors.dot} ${colors.glow}`}
+      />
+
+      <span className="font-mono text-[9px] font-bold uppercase tracking-[0.28em] text-white/35">
+        {index}
+      </span>
+    </div>
+  </div>
+
+  <p
+    className={`mt-5 text-4xl font-black tabular-nums leading-none tracking-[-0.045em] sm:text-5xl ${colors.text}`}
+    style={display}
+  >
+    {value}
+  </p>
+
+  {note && (
+    <p className="mt-3 font-mono text-[10px] font-bold uppercase tracking-[0.24em] text-white/45">
+      {note}
+    </p>
+  )}
+</div>
+);
+}
+
+function EmptyComments() {
+return ( <div className="relative overflow-hidden rounded-[2rem] border border-white/[0.10] bg-white/[0.035] px-8 py-20 text-center backdrop-blur-xl"> <div
+     aria-hidden
+     className="absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-cyan-300/60 to-transparent"
+   />
+  <div
+    aria-hidden
+    className="absolute -top-24 left-1/2 h-64 w-64 -translate-x-1/2 rounded-full bg-[radial-gradient(circle,rgba(34,211,238,0.12),transparent_65%)] blur-3xl"
+  />
+
+  <div className="relative mx-auto max-w-lg">
+    <p className="font-mono text-[10px] font-bold uppercase tracking-[0.42em] text-white/40">
+      — Silence —
+    </p>
+
+    <h3 className="mt-8">
+      <span
+        className="block text-3xl font-black leading-[1.05] tracking-[-0.045em] text-white sm:text-4xl"
+        style={display}
+      >
+        Nobody has
+      </span>
+
+      <span
+        className="mt-2 block text-3xl font-bold italic leading-[1.05] tracking-[-0.035em] text-white/35 sm:text-4xl"
+        style={display}
+      >
+        said a word.
+      </span>
+    </h3>
+
+    <p className="mx-auto mt-7 max-w-sm text-sm leading-7 text-white/50">
+      Feedback appears here as participants submit their thoughts
+      after the event. Sit tight.
+    </p>
+  </div>
+</div>
+
+);
 }

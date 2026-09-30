@@ -34,15 +34,12 @@ interface CheckInResponse {
 }
 
 /* ────────────────────────────────────────────────────────────────
-   FONTS — Instrument Serif (display) + Geist Mono (labels)
+   TYPOGRAPHY — matches login / dashboard
    ──────────────────────────────────────────────────────────────── */
+
 const display = {
   fontFamily:
-    '"Instrument Serif", "Playfair Display", Georgia, "Times New Roman", serif',
-};
-const mono = {
-  fontFamily:
-    'var(--font-geist-mono), ui-monospace, SFMono-Regular, Menlo, monospace',
+    'var(--font-display), Inter, ui-sans-serif, system-ui, sans-serif',
 };
 
 const globalCss = `
@@ -51,27 +48,59 @@ const globalCss = `
     50%  { transform: translate3d(4%,-3%,0) scale(1.06); }
     100% { transform: translate3d(0,0,0) scale(1); }
   }
+
+  @keyframes driftReverse {
+    0%   { transform: translate3d(0,0,0) scale(1); }
+    50%  { transform: translate3d(-4%,3%,0) scale(1.06); }
+    100% { transform: translate3d(0,0,0) scale(1); }
+  }
+
   @keyframes fadeUp {
     from { opacity: 0; transform: translateY(18px); }
     to   { opacity: 1; transform: translateY(0); }
   }
+
   @keyframes pingSoft {
     0%   { transform: scale(1); opacity: .75; }
     100% { transform: scale(2.6); opacity: 0; }
   }
+
   @keyframes scanPulse {
     0%, 100% { opacity: .35; }
     50%      { opacity: .85; }
   }
+
   @keyframes scanLine {
     0%   { transform: translateY(-40%); opacity: 0; }
     20%  { opacity: 1; }
     80%  { opacity: 1; }
     100% { transform: translateY(420%); opacity: 0; }
   }
+
+  @keyframes orbit {
+    from { transform: rotate(0deg); }
+    to   { transform: rotate(360deg); }
+  }
+
+  /* ============================================================
+     ROTATING BORDER GLOW — same mechanic as login / dashboard
+  ============================================================ */
+
+  @property --glow-angle {
+    syntax: '<angle>';
+    initial-value: 0deg;
+    inherits: false;
+  }
+
+  @keyframes borderGlow {
+    from { --glow-angle: 0deg; }
+    to   { --glow-angle: 360deg; }
+  }
+
   .fade-up   { animation: fadeUp .8s cubic-bezier(.2,.7,.2,1) both; }
   .fade-up-1 { animation: fadeUp .8s cubic-bezier(.2,.7,.2,1) .08s both; }
   .fade-up-2 { animation: fadeUp .8s cubic-bezier(.2,.7,.2,1) .16s both; }
+
   @media (prefers-reduced-motion: reduce) {
     *, *::before, *::after {
       animation-duration: .001ms !important;
@@ -248,9 +277,7 @@ export default function CheckInPage() {
 
       const response = await api.post<CheckInResponse>(
         '/registrations/check-in',
-        {
-          token,
-        },
+        { token },
       );
 
       setResult(response.data);
@@ -291,84 +318,88 @@ export default function CheckInPage() {
   const isAlready = result?.alreadyAttended ?? false;
 
   return (
-    <main className="relative min-h-screen overflow-x-hidden bg-[#09090B] antialiased">
-      {/* ── Font loading ─────────────────────────────────────────── */}
-      <link rel="preconnect" href="https://fonts.googleapis.com" />
-      <link
-        rel="preconnect"
-        href="https://fonts.gstatic.com"
-        crossOrigin="anonymous"
-      />
-      <link
-        rel="stylesheet"
-        href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&display=swap"
-      />
-
+    <main className="relative min-h-screen overflow-x-hidden bg-[#03040B] text-white antialiased">
       <style dangerouslySetInnerHTML={{ __html: globalCss }} />
 
       {/* ═══════════════════════════════════════════════════════════
-          Ambient background
-          ═══════════════════════════════════════════════════════════ */}
+          Ambient background — matches dashboard
+      ═══════════════════════════════════════════════════════════ */}
+
       <div
         aria-hidden
-        className="pointer-events-none absolute inset-x-0 top-0 z-0 h-[900px] overflow-hidden"
+        className="pointer-events-none fixed inset-0 z-0 overflow-hidden"
       >
         <div
-          className="absolute left-1/2 top-[-22rem] h-[52rem] w-[52rem] -translate-x-1/2 rounded-full bg-[radial-gradient(circle,rgba(212,168,83,0.10),transparent_65%)] blur-3xl"
-          style={{ animation: 'drift 32s ease-in-out infinite' }}
+          className="absolute left-[-14rem] top-[-16rem] h-[42rem] w-[42rem] rounded-full bg-cyan-400/[0.055] blur-3xl"
+          style={{ animation: 'drift 26s ease-in-out infinite' }}
         />
+
         <div
-          className="absolute inset-0"
+          className="absolute right-[-15rem] top-[16rem] h-[44rem] w-[44rem] rounded-full bg-violet-500/[0.055] blur-3xl"
+          style={{ animation: 'driftReverse 30s ease-in-out infinite' }}
+        />
+
+        <div
+          className="absolute bottom-[-18rem] left-[25%] h-[38rem] w-[38rem] rounded-full bg-pink-500/[0.035] blur-3xl"
+          style={{ animation: 'drift 34s ease-in-out infinite' }}
+        />
+
+        <div
+          className="absolute inset-0 opacity-[0.045]"
           style={{
             backgroundImage:
-              'linear-gradient(to right, rgba(255,255,255,0.022) 1px, transparent 1px), linear-gradient(to bottom, rgba(255,255,255,0.022) 1px, transparent 1px)',
-            backgroundSize: '88px 88px',
+              'linear-gradient(rgba(255,255,255,0.16) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,0.16) 1px, transparent 1px)',
+            backgroundSize: '72px 72px',
             maskImage:
-              'radial-gradient(ellipse 100% 70% at 50% 0%, #000 25%, transparent 100%)',
+              'linear-gradient(to bottom, black 0%, black 65%, transparent 100%)',
             WebkitMaskImage:
-              'radial-gradient(ellipse 100% 70% at 50% 0%, #000 25%, transparent 100%)',
+              'linear-gradient(to bottom, black 0%, black 65%, transparent 100%)',
           }}
         />
+
         <div
-          className="absolute inset-0 opacity-[0.025] mix-blend-overlay"
+          className="absolute inset-0 opacity-[0.018] mix-blend-screen"
           style={{
             backgroundImage:
-              "url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='2'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E\")",
+              "url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.75' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='.7'/%3E%3C/svg%3E\")",
           }}
         />
       </div>
 
       {/* ═══════════════════════════════════════════════════════════
-          Nav
-          ═══════════════════════════════════════════════════════════ */}
-      <header className="relative z-50 mx-auto max-w-[110rem] px-5 pt-6 sm:px-8 sm:pt-8">
-        <nav className="flex items-center justify-between rounded-2xl border border-white/[0.06] bg-white/[0.015] px-4 py-3 backdrop-blur-xl sm:px-6">
-          <div className="flex items-center gap-4">
-            <Link
-              href="/organizer"
-              className="text-lg tracking-tight text-[#FAFAFA] transition hover:opacity-80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D4A853]/70 focus-visible:ring-offset-4 focus-visible:ring-offset-[#09090B]"
-              style={display}
-            >
-              Event<span className="text-[#D4A853]">X</span>
-            </Link>
+          Nav — logo matches login / dashboard
+      ═══════════════════════════════════════════════════════════ */}
 
-            <span
-              aria-hidden
-              className="hidden h-4 w-px bg-white/[0.08] sm:block"
-            />
+      <header className="relative z-50 mx-auto max-w-[110rem] px-4 pt-4 sm:px-6 sm:pt-6 lg:px-8">
+        <nav className="flex items-center justify-between rounded-2xl border border-white/[0.075] bg-white/[0.025] px-4 py-3 shadow-[0_20px_80px_-40px_rgba(0,0,0,0.8)] backdrop-blur-2xl sm:px-6">
+          <Link
+            href="/organizer"
+            className="group flex items-center gap-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-300/70 focus-visible:ring-offset-4 focus-visible:ring-offset-[#03040B]"
+            style={display}
+          >
+            <span className="relative grid h-9 w-9 place-items-center overflow-hidden rounded-xl border border-cyan-300/25 bg-cyan-300/10 shadow-[0_0_25px_rgba(34,211,238,.15)]">
+              <span
+                className="absolute inset-0 bg-[conic-gradient(from_0deg,transparent,#67e8f9,transparent_35%)] opacity-60"
+                style={{ animation: 'orbit 5s linear infinite' }}
+              />
 
-            <span
-              className="hidden text-[10px] uppercase tracking-[0.32em] text-[#71717A] sm:inline"
-              style={mono}
-            >
-              Check-in station
+              <span className="relative text-sm font-black text-cyan-200">
+                X
+              </span>
             </span>
-          </div>
+
+            <span className="text-xl font-black tracking-[-.04em] text-white">
+              Event<span className="text-cyan-300">X</span>
+            </span>
+
+            <span className="ml-1 hidden rounded-full border border-cyan-300/15 bg-cyan-300/[0.05] px-2.5 py-1 font-mono text-[8px] font-bold uppercase tracking-[0.3em] text-cyan-200/60 sm:block">
+              Check-in
+            </span>
+          </Link>
 
           <Link
             href={`/organizer/events/${eventId}/registrations`}
-            className="group inline-flex items-center gap-2 text-[10px] font-medium uppercase tracking-[0.32em] text-[#A1A1AA] transition hover:text-[#FAFAFA] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D4A853]/70 focus-visible:ring-offset-4 focus-visible:ring-offset-[#09090B]"
-            style={mono}
+            className="group inline-flex items-center gap-2 rounded-full border border-white/[0.10] bg-white/[0.04] px-4 py-2.5 font-mono text-[9px] font-bold uppercase tracking-[0.3em] text-white/55 transition-all duration-300 hover:border-cyan-300/30 hover:bg-cyan-300/[0.06] hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-300/60"
           >
             <span
               aria-hidden
@@ -383,24 +414,46 @@ export default function CheckInPage() {
 
       {/* ═══════════════════════════════════════════════════════════
           Hero
-          ═══════════════════════════════════════════════════════════ */}
-      <section className="relative z-10 mx-auto max-w-[110rem] px-5 pb-10 pt-14 text-[#FAFAFA] sm:px-8 sm:pt-20">
+      ═══════════════════════════════════════════════════════════ */}
+
+      <section className="relative z-10 mx-auto max-w-[110rem] px-5 pb-10 pt-12 sm:px-8 sm:pt-16">
         <div className="mx-auto max-w-3xl text-center fade-up">
-          <div className="inline-flex items-center gap-3 rounded-full border border-white/[0.08] bg-white/[0.02] px-4 py-2 backdrop-blur-md">
+          <div className="inline-flex items-center gap-3 rounded-full border border-cyan-300/20 bg-cyan-300/[0.05] px-4 py-2 backdrop-blur-md">
             <span className="relative flex h-1.5 w-1.5">
               <span
-                className="absolute inline-flex h-full w-full rounded-full bg-[#D4A853]"
+                className={`absolute inline-flex h-full w-full rounded-full ${
+                  result
+                    ? isAlready
+                      ? 'bg-amber-300'
+                      : 'bg-emerald-300'
+                    : scanning
+                      ? 'bg-cyan-300'
+                      : cameraError
+                        ? 'bg-rose-300'
+                        : 'bg-white/50'
+                }`}
                 style={{
                   animation:
                     'pingSoft 2.4s cubic-bezier(0,0,0.2,1) infinite',
                 }}
               />
-              <span className="relative inline-flex h-1.5 w-1.5 rounded-full bg-[#D4A853]" />
+
+              <span
+                className={`relative inline-flex h-1.5 w-1.5 rounded-full ${
+                  result
+                    ? isAlready
+                      ? 'bg-amber-300 shadow-[0_0_8px_rgba(252,211,77,0.9)]'
+                      : 'bg-emerald-300 shadow-[0_0_8px_rgba(110,231,183,0.9)]'
+                    : scanning
+                      ? 'bg-cyan-300 shadow-[0_0_8px_rgba(103,232,249,0.9)]'
+                      : cameraError
+                        ? 'bg-rose-300 shadow-[0_0_8px_rgba(253,164,175,0.9)]'
+                        : 'bg-white/50'
+                }`}
+              />
             </span>
-            <span
-              className="text-[10px] uppercase tracking-[0.36em] text-[#A1A1AA]"
-              style={mono}
-            >
+
+            <span className="font-mono text-[10px] font-bold uppercase tracking-[0.36em] text-cyan-100/70">
               {result
                 ? isAlready
                   ? 'Already checked in'
@@ -413,42 +466,45 @@ export default function CheckInPage() {
             </span>
           </div>
 
-          <h1 className="mt-8">
+          <h1 className="mt-7">
             <span
-              className="block leading-[0.96] tracking-[-0.02em] text-[#FAFAFA]"
+              className="block font-black leading-[.98] tracking-[-0.05em] text-white"
               style={{
                 ...display,
-                fontSize: 'clamp(2.25rem, 5.5vw, 4.5rem)',
+                fontSize: 'clamp(1.75rem, 4vw, 3rem)',
               }}
             >
               {result ? (
                 isAlready ? (
                   <>
-                    Already
-                    <br />
-                    on the list.
+                    Already{' '}
+                    <span className="font-bold italic text-amber-200/70">
+                      on the list.
+                    </span>
                   </>
                 ) : (
                   <>
-                    You&apos;re
-                    <br />
-                    in.
+                    You&apos;re{' '}
+                    <span className="font-bold italic text-emerald-200/80">
+                      in.
+                    </span>
                   </>
                 )
               ) : (
                 <>
-                  Point the lens
-                  <br />
-                  at their pass.
+                  Point the lens{' '}
+                  <span className="font-bold italic text-white/45">
+                    at their pass.
+                  </span>
                 </>
               )}
             </span>
           </h1>
 
           {!result && (
-            <p className="mx-auto mt-6 max-w-lg text-base leading-relaxed text-[#A1A1AA]">
-              Center the participant&apos;s EventX QR code inside the
-              frame. Attendance is recorded the moment it scans.
+            <p className="mx-auto mt-5 max-w-lg text-sm leading-7 text-white/50 sm:text-base">
+              Center the participant&apos;s EventX QR code inside the frame.
+              Attendance is recorded the moment it scans.
             </p>
           )}
         </div>
@@ -456,17 +512,18 @@ export default function CheckInPage() {
 
       {/* ═══════════════════════════════════════════════════════════
           Main — scanner or result
-          ═══════════════════════════════════════════════════════════ */}
-      <section className="relative z-10 mx-auto max-w-3xl px-5 pb-24 sm:px-8 sm:pb-32">
-        {/* ── Error banner ─────────────────────────────────────── */}
+      ═══════════════════════════════════════════════════════════ */}
+
+      <section className="relative z-10 mx-auto max-w-3xl px-5 pb-20 sm:px-8 sm:pb-24">
+        {/* Error banner */}
         {error && (
           <div
             role="alert"
-            className="mb-8 flex items-start gap-3 rounded-xl border border-[#9A3E2A]/25 bg-[#9A3E2A]/[0.06] px-5 py-4 text-sm text-[#FFB4A3] fade-up-1"
+            className="mb-8 flex items-start gap-3 rounded-2xl border border-rose-300/25 bg-rose-300/[0.08] px-5 py-4 text-sm text-rose-200 fade-up-1"
           >
             <span
               aria-hidden
-              className="mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded-full bg-[#9A3E2A]/25 text-[10px] font-bold text-[#FFB4A3]"
+              className="mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded-full bg-rose-300/15 text-[10px] font-bold text-rose-200"
             >
               !
             </span>
@@ -474,76 +531,124 @@ export default function CheckInPage() {
           </div>
         )}
 
-        {/* ── Camera error ─────────────────────────────────────── */}
+        {/* Camera error */}
         {cameraError && !result && (
-          <div
-            role="alert"
-            className="mb-8 overflow-hidden rounded-3xl border border-[#8B6914]/25 bg-[#8B6914]/[0.06] fade-up-1"
-          >
-            <div className="px-6 py-6 sm:px-8 sm:py-8">
-              <p
-                className="text-[10px] uppercase tracking-[0.32em] text-[#D4A853]"
-                style={mono}
-              >
-                Camera unavailable
-              </p>
-              <p className="mt-3 text-sm leading-relaxed text-[#FAFAFA]">
-                {cameraError}
-              </p>
-              <p className="mt-3 text-xs leading-relaxed text-[#A1A1AA]">
-                Check that your browser has camera permission and
-                that you&apos;re serving over HTTPS.
-              </p>
+          <div className="relative mb-8 fade-up-1">
+            {/* Rotating glow halo */}
+            <div
+              aria-hidden
+              className="pointer-events-none absolute -inset-[3px] rounded-[2.15rem] opacity-50 blur-xl"
+              style={{
+                background:
+                  'conic-gradient(from var(--glow-angle, 0deg), transparent 0deg, transparent 240deg, rgba(103,232,249,.35) 292deg, rgba(139,92,246,.9) 334deg, #ffffff 357deg, transparent 360deg)',
+                animation: 'borderGlow 11s linear infinite',
+              }}
+            />
 
-              <button
-                type="button"
-                onClick={scanAnother}
-                className="group mt-6 inline-flex items-center gap-2 border-b border-transparent pb-1 text-[10px] font-medium uppercase tracking-[0.32em] text-[#D4A853] transition-all duration-500 hover:border-[#D4A853] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D4A853]/70 focus-visible:ring-offset-4 focus-visible:ring-offset-[#09090B]"
-                style={mono}
-              >
-                Try again
-                <span
-                  aria-hidden
-                  className="inline-block transition-transform duration-500 group-hover:translate-x-1"
+            <div className="relative overflow-hidden rounded-[2rem] border border-amber-300/30 bg-amber-300/[0.06] backdrop-blur-2xl">
+              {/* Rotating border light */}
+              <div
+                aria-hidden
+                className="pointer-events-none absolute inset-0 z-30 rounded-[2rem] p-px"
+                style={{
+                  background:
+                    'conic-gradient(from var(--glow-angle, 0deg), transparent 0deg, transparent 240deg, rgba(103,232,249,.35) 292deg, rgba(139,92,246,.95) 334deg, #ffffff 357deg, transparent 360deg)',
+                  WebkitMask:
+                    'linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0)',
+                  mask: 'linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0)',
+                  WebkitMaskComposite: 'xor',
+                  maskComposite: 'exclude',
+                  animation: 'borderGlow 11s linear infinite',
+                }}
+              />
+
+              <div className="relative px-6 py-6 sm:px-8 sm:py-7">
+                <p className="font-mono text-[10px] font-bold uppercase tracking-[0.32em] text-amber-200">
+                  Camera unavailable
+                </p>
+
+                <p className="mt-3 text-sm leading-relaxed text-white/80">
+                  {cameraError}
+                </p>
+
+                <p className="mt-3 text-xs leading-relaxed text-white/50">
+                  Check that your browser has camera permission and that
+                  you&apos;re serving over HTTPS.
+                </p>
+
+                <button
+                  type="button"
+                  onClick={scanAnother}
+                  className="group mt-6 inline-flex items-center gap-2 rounded-full border border-amber-300/30 bg-amber-300/[0.10] px-5 py-2.5 font-mono text-[10px] font-bold uppercase tracking-[0.28em] text-amber-100 transition hover:border-amber-300/50 hover:bg-amber-300/[0.16]"
                 >
-                  →
-                </span>
-              </button>
+                  Try again
+                  <span
+                    aria-hidden
+                    className="inline-block transition-transform duration-500 group-hover:translate-x-1"
+                  >
+                    →
+                  </span>
+                </button>
+              </div>
             </div>
           </div>
         )}
 
         {/* ═══════════════════════════════════════════════════════
             SCANNER VIEW
-            ═══════════════════════════════════════════════════════ */}
+        ═══════════════════════════════════════════════════════ */}
+
         {!result && (
           <div className="fade-up-1">
-            {/* Viewfinder frame */}
             <div className="relative">
               {/* Outer glow */}
               <div
                 aria-hidden
-                className="absolute -inset-6 rounded-[2.5rem] bg-[radial-gradient(ellipse,rgba(212,168,83,0.15),transparent_65%)] blur-2xl"
+                className="absolute -inset-6 rounded-[2.5rem] bg-[radial-gradient(ellipse,rgba(103,232,249,0.14),transparent_65%)] blur-2xl"
                 style={{ animation: 'scanPulse 3.5s ease-in-out infinite' }}
               />
 
+              {/* Rotating glow halo */}
+              <div
+                aria-hidden
+                className="pointer-events-none absolute -inset-[3px] rounded-[2.15rem] opacity-50 blur-xl"
+                style={{
+                  background:
+                    'conic-gradient(from var(--glow-angle, 0deg), transparent 0deg, transparent 240deg, rgba(103,232,249,.35) 292deg, rgba(139,92,246,.9) 334deg, #ffffff 357deg, transparent 360deg)',
+                  animation: 'borderGlow 11s linear infinite',
+                }}
+              />
+
               {/* Camera housing */}
-              <div className="relative overflow-hidden rounded-[2rem] border border-white/[0.08] bg-[#0A0A0A] shadow-[0_40px_100px_-25px_rgba(0,0,0,0.9)]">
+              <div className="relative overflow-hidden rounded-[2rem] border border-white/15 bg-[#131A33]/90 shadow-[0_40px_100px_-25px_rgba(0,0,0,0.9)] backdrop-blur-2xl">
+                {/* Rotating border light */}
+                <div
+                  aria-hidden
+                  className="pointer-events-none absolute inset-0 z-30 rounded-[2rem] p-px"
+                  style={{
+                    background:
+                      'conic-gradient(from var(--glow-angle, 0deg), transparent 0deg, transparent 240deg, rgba(103,232,249,.35) 292deg, rgba(139,92,246,.95) 334deg, #ffffff 357deg, transparent 360deg)',
+                    WebkitMask:
+                      'linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0)',
+                    mask: 'linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0)',
+                    WebkitMaskComposite: 'xor',
+                    maskComposite: 'exclude',
+                    animation: 'borderGlow 11s linear infinite',
+                  }}
+                />
+
                 {/* Top strip — controls */}
-                <div className="relative flex items-center justify-between border-b border-white/[0.06] px-5 py-3.5">
+                <div className="relative flex items-center justify-between border-b border-white/[0.10] px-5 py-3.5">
                   <div className="flex items-center gap-2.5">
-                    <span
-                      className="relative flex h-2 w-2"
-                      aria-hidden
-                    >
+                    <span className="relative flex h-2 w-2" aria-hidden>
                       <span
                         className={
                           'absolute inline-flex h-full w-full rounded-full ' +
                           (scanning
-                            ? 'bg-[#3F7355]'
+                            ? 'bg-emerald-300'
                             : cameraError
-                              ? 'bg-[#9A3E2A]'
-                              : 'bg-[#71717A]')
+                              ? 'bg-rose-300'
+                              : 'bg-white/50')
                         }
                         style={
                           scanning
@@ -554,21 +659,20 @@ export default function CheckInPage() {
                             : undefined
                         }
                       />
+
                       <span
                         className={
                           'relative inline-flex h-2 w-2 rounded-full ' +
                           (scanning
-                            ? 'bg-[#3F7355]'
+                            ? 'bg-emerald-300 shadow-[0_0_8px_rgba(110,231,183,0.9)]'
                             : cameraError
-                              ? 'bg-[#9A3E2A]'
-                              : 'bg-[#71717A]')
+                              ? 'bg-rose-300 shadow-[0_0_8px_rgba(253,164,175,0.9)]'
+                              : 'bg-white/50')
                         }
                       />
                     </span>
-                    <span
-                      className="text-[10px] uppercase tracking-[0.28em] text-[#A1A1AA]"
-                      style={mono}
-                    >
+
+                    <span className="font-mono text-[10px] font-bold uppercase tracking-[0.28em] text-white/60">
                       {scanning
                         ? 'Live'
                         : cameraError
@@ -579,42 +683,39 @@ export default function CheckInPage() {
                     </span>
                   </div>
 
-                  <span
-                    className="text-[10px] uppercase tracking-[0.28em] text-[#52525B]"
-                    style={mono}
-                  >
+                  <span className="font-mono text-[10px] font-bold uppercase tracking-[0.28em] text-white/35">
                     EVX · QR · 01
                   </span>
                 </div>
 
                 {/* Camera viewport with corner brackets */}
                 <div className="relative">
-                  {/* Viewfinder corners — brass */}
+                  {/* Viewfinder corners — cyan */}
                   <span
                     aria-hidden
-                    className="pointer-events-none absolute left-5 top-5 z-20 h-6 w-6 border-l-2 border-t-2 border-[#D4A853]/70"
+                    className="pointer-events-none absolute left-5 top-5 z-20 h-6 w-6 border-l-2 border-t-2 border-cyan-300/80"
                   />
                   <span
                     aria-hidden
-                    className="pointer-events-none absolute right-5 top-5 z-20 h-6 w-6 border-r-2 border-t-2 border-[#D4A853]/70"
+                    className="pointer-events-none absolute right-5 top-5 z-20 h-6 w-6 border-r-2 border-t-2 border-cyan-300/80"
                   />
                   <span
                     aria-hidden
-                    className="pointer-events-none absolute bottom-5 left-5 z-20 h-6 w-6 border-b-2 border-l-2 border-[#D4A853]/70"
+                    className="pointer-events-none absolute bottom-5 left-5 z-20 h-6 w-6 border-b-2 border-l-2 border-violet-300/80"
                   />
                   <span
                     aria-hidden
-                    className="pointer-events-none absolute bottom-5 right-5 z-20 h-6 w-6 border-b-2 border-r-2 border-[#D4A853]/70"
+                    className="pointer-events-none absolute bottom-5 right-5 z-20 h-6 w-6 border-b-2 border-r-2 border-violet-300/80"
                   />
 
                   {/* Center guide — subtle crosshair */}
                   <span
                     aria-hidden
-                    className="pointer-events-none absolute left-1/2 top-1/2 z-20 h-8 w-px -translate-x-1/2 -translate-y-1/2 bg-[#D4A853]/30"
+                    className="pointer-events-none absolute left-1/2 top-1/2 z-20 h-8 w-px -translate-x-1/2 -translate-y-1/2 bg-cyan-300/40"
                   />
                   <span
                     aria-hidden
-                    className="pointer-events-none absolute left-1/2 top-1/2 z-20 h-px w-8 -translate-x-1/2 -translate-y-1/2 bg-[#D4A853]/30"
+                    className="pointer-events-none absolute left-1/2 top-1/2 z-20 h-px w-8 -translate-x-1/2 -translate-y-1/2 bg-cyan-300/40"
                   />
 
                   {/* Scanline sweep */}
@@ -624,7 +725,7 @@ export default function CheckInPage() {
                       className="pointer-events-none absolute inset-0 z-10 overflow-hidden"
                     >
                       <div
-                        className="absolute inset-x-0 h-24 bg-[linear-gradient(180deg,transparent,rgba(212,168,83,0.28),transparent)]"
+                        className="absolute inset-x-0 h-24 bg-[linear-gradient(180deg,transparent,rgba(103,232,249,0.30),transparent)]"
                         style={{ animation: 'scanLine 3s linear infinite' }}
                       />
                     </div>
@@ -638,27 +739,21 @@ export default function CheckInPage() {
                   {/* Overlay gradient — soft vignette */}
                   <div
                     aria-hidden
-                    className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_center,transparent_35%,rgba(0,0,0,0.55)_100%)]"
+                    className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_center,transparent_35%,rgba(3,4,11,0.65)_100%)]"
                   />
                 </div>
 
                 {/* Bottom strip — status */}
-                <div className="relative flex items-center justify-between border-t border-white/[0.06] px-5 py-3.5">
-                  <span
-                    className="text-[10px] uppercase tracking-[0.28em] text-[#52525B]"
-                    style={mono}
-                  >
+                <div className="relative flex items-center justify-between border-t border-white/[0.10] px-5 py-3.5">
+                  <span className="font-mono text-[10px] font-bold uppercase tracking-[0.28em] text-white/45">
                     {scannerReady ? 'Camera ready' : 'Starting camera…'}
                   </span>
 
                   {scanning && (
-                    <span
-                      className="flex items-center gap-2 text-[10px] uppercase tracking-[0.28em] text-[#D4A853]"
-                      style={mono}
-                    >
+                    <span className="flex items-center gap-2 font-mono text-[10px] font-bold uppercase tracking-[0.28em] text-cyan-200">
                       <span
                         aria-hidden
-                        className="inline-block h-1.5 w-1.5 animate-pulse rounded-full bg-[#D4A853]"
+                        className="inline-block h-1.5 w-1.5 animate-pulse rounded-full bg-cyan-300 shadow-[0_0_8px_rgba(103,232,249,0.9)]"
                       />
                       Scanning
                     </span>
@@ -668,10 +763,7 @@ export default function CheckInPage() {
             </div>
 
             {/* Instruction caption */}
-            <p
-              className="mx-auto mt-8 max-w-md text-center text-[10px] uppercase tracking-[0.32em] text-[#52525B]"
-              style={mono}
-            >
+            <p className="mx-auto mt-8 max-w-md text-center font-mono text-[10px] font-bold uppercase tracking-[0.32em] text-white/40">
               Position the code inside the frame · Auto-detects
             </p>
           </div>
@@ -679,36 +771,37 @@ export default function CheckInPage() {
 
         {/* ═══════════════════════════════════════════════════════
             RESULT VIEW
-            ═══════════════════════════════════════════════════════ */}
+        ═══════════════════════════════════════════════════════ */}
+
         {result && (
           <div className="fade-up-1">
             {/* Status pill */}
-            <div className="mb-8 flex justify-center">
+            <div className="mb-6 flex justify-center">
               <div
                 className={
                   'inline-flex items-center gap-3 rounded-full border px-4 py-2 backdrop-blur-md ' +
                   (isAlready
-                    ? 'border-[#8B6914]/40 bg-[#8B6914]/[0.1]'
-                    : 'border-[#3F7355]/40 bg-[#3F7355]/[0.1]')
+                    ? 'border-amber-300/40 bg-amber-300/[0.10]'
+                    : 'border-emerald-300/40 bg-emerald-300/[0.10]')
                 }
               >
                 <span
                   className={
                     'flex h-4 w-4 items-center justify-center rounded-full text-[10px] font-bold ' +
                     (isAlready
-                      ? 'bg-[#8B6914]/25 text-[#D4A853]'
-                      : 'bg-[#3F7355]/25 text-[#7FE5A8]')
+                      ? 'bg-amber-300/20 text-amber-200'
+                      : 'bg-emerald-300/20 text-emerald-200')
                   }
                   aria-hidden
                 >
                   {isAlready ? '◈' : '✓'}
                 </span>
+
                 <span
                   className={
-                    'text-[10px] uppercase tracking-[0.32em] ' +
-                    (isAlready ? 'text-[#D4A853]' : 'text-[#7FE5A8]')
+                    'font-mono text-[10px] font-bold uppercase tracking-[0.32em] ' +
+                    (isAlready ? 'text-amber-200' : 'text-emerald-200')
                   }
-                  style={mono}
                 >
                   {isAlready
                     ? 'Duplicate scan'
@@ -717,170 +810,184 @@ export default function CheckInPage() {
               </div>
             </div>
 
-            {/* Participant card */}
-            <div className="relative overflow-hidden rounded-[2rem] border border-white/[0.06] bg-white/[0.015] backdrop-blur-xl">
-              {/* Top gold hairline */}
+            {/* Participant card with rotating glow */}
+            <div className="relative">
+              {/* Rotating glow halo */}
               <div
                 aria-hidden
-                className={
-                  'absolute inset-x-0 top-0 h-px ' +
-                  (isAlready
-                    ? 'bg-[linear-gradient(90deg,transparent,rgba(212,168,83,0.7),transparent)]'
-                    : 'bg-[linear-gradient(90deg,transparent,rgba(63,115,85,0.7),transparent)]')
-                }
+                className="pointer-events-none absolute -inset-[3px] rounded-[2.15rem] opacity-50 blur-xl"
+                style={{
+                  background:
+                    'conic-gradient(from var(--glow-angle, 0deg), transparent 0deg, transparent 240deg, rgba(103,232,249,.35) 292deg, rgba(139,92,246,.9) 334deg, #ffffff 357deg, transparent 360deg)',
+                  animation: 'borderGlow 11s linear infinite',
+                }}
               />
 
-              {/* Warm glow behind avatar */}
-              <div
-                aria-hidden
-                className={
-                  'absolute -top-24 left-1/2 h-56 w-56 -translate-x-1/2 rounded-full blur-3xl ' +
-                  (isAlready
-                    ? 'bg-[radial-gradient(circle,rgba(212,168,83,0.22),transparent_65%)]'
-                    : 'bg-[radial-gradient(circle,rgba(63,115,85,0.28),transparent_65%)]')
-                }
-              />
+              <div className="relative overflow-hidden rounded-[2rem] border border-white/15 bg-[#131A33]/90 shadow-[0_40px_120px_-30px_rgba(0,0,0,0.75)] backdrop-blur-2xl">
+                {/* Rotating border light */}
+                <div
+                  aria-hidden
+                  className="pointer-events-none absolute inset-0 z-30 rounded-[2rem] p-px"
+                  style={{
+                    background:
+                      'conic-gradient(from var(--glow-angle, 0deg), transparent 0deg, transparent 240deg, rgba(103,232,249,.35) 292deg, rgba(139,92,246,.95) 334deg, #ffffff 357deg, transparent 360deg)',
+                    WebkitMask:
+                      'linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0)',
+                    mask: 'linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0)',
+                    WebkitMaskComposite: 'xor',
+                    maskComposite: 'exclude',
+                    animation: 'borderGlow 11s linear infinite',
+                  }}
+                />
 
-              <div className="relative px-6 py-10 sm:px-10 sm:py-12">
-                {/* Avatar */}
-                <div className="flex flex-col items-center text-center">
-                  {result.registration.participant.avatar ? (
-                    <img
-                      src={result.registration.participant.avatar}
-                      alt={result.registration.participant.name}
-                      className="h-20 w-20 rounded-full border border-white/10 object-cover"
-                    />
-                  ) : (
-                    <div
-                      className={
-                        'flex h-20 w-20 items-center justify-center rounded-full border text-2xl ' +
-                        (isAlready
-                          ? 'border-[#D4A853]/30 bg-[#8B6914]/15 text-[#D4A853]'
-                          : 'border-[#3F7355]/30 bg-[#3F7355]/15 text-[#7FE5A8]')
-                      }
+                {/* Top accent */}
+                <div
+                  aria-hidden
+                  className={
+                    'absolute inset-x-0 top-0 h-px ' +
+                    (isAlready
+                      ? 'bg-[linear-gradient(90deg,transparent,rgba(252,211,77,0.7),transparent)]'
+                      : 'bg-[linear-gradient(90deg,transparent,rgba(110,231,183,0.7),transparent)]')
+                  }
+                />
+
+                {/* Warm glow behind avatar */}
+                <div
+                  aria-hidden
+                  className={
+                    'absolute -top-24 left-1/2 h-56 w-56 -translate-x-1/2 rounded-full blur-3xl ' +
+                    (isAlready
+                      ? 'bg-[radial-gradient(circle,rgba(252,211,77,0.20),transparent_65%)]'
+                      : 'bg-[radial-gradient(circle,rgba(110,231,183,0.22),transparent_65%)]')
+                  }
+                />
+
+                <div className="relative px-6 py-9 sm:px-10 sm:py-10">
+                  {/* Avatar */}
+                  <div className="flex flex-col items-center text-center">
+                    {result.registration.participant.avatar ? (
+                      <img
+                        src={result.registration.participant.avatar}
+                        alt={result.registration.participant.name}
+                        className="h-20 w-20 rounded-full border border-white/20 object-cover"
+                      />
+                    ) : (
+                      <div
+                        className={
+                          'flex h-20 w-20 items-center justify-center rounded-full border text-2xl font-black ' +
+                          (isAlready
+                            ? 'border-amber-300/40 bg-amber-300/[0.15] text-amber-200'
+                            : 'border-emerald-300/40 bg-emerald-300/[0.15] text-emerald-200')
+                        }
+                        style={display}
+                      >
+                        {result.registration.participant.name
+                          .charAt(0)
+                          .toUpperCase()}
+                      </div>
+                    )}
+
+                    <h2
+                      className="mt-5 text-2xl font-black tracking-[-0.04em] text-white"
                       style={display}
                     >
-                      {result.registration.participant.name
-                        .charAt(0)
-                        .toUpperCase()}
-                    </div>
-                  )}
+                      {result.registration.participant.name}
+                    </h2>
 
-                  <h2
-                    className="mt-6 text-2xl leading-snug tracking-[-0.015em] text-[#FAFAFA]"
-                    style={display}
-                  >
-                    {result.registration.participant.name}
-                  </h2>
-
-                  <p
-                    className="mt-2 text-[11px] uppercase tracking-[0.24em] text-[#71717A]"
-                    style={mono}
-                  >
-                    {result.registration.participant.email}
-                  </p>
-                </div>
-
-                {/* Divider */}
-                <div className="mt-8 h-px bg-white/[0.08]" />
-
-                {/* Event info */}
-                <dl className="mt-8 grid grid-cols-2 gap-x-6 gap-y-6">
-                  <div className="col-span-2">
-                    <dt
-                      className="text-[10px] uppercase tracking-[0.28em] text-[#71717A]"
-                      style={mono}
-                    >
-                      Event
-                    </dt>
-                    <dd
-                      className="mt-2 text-base leading-snug text-[#FAFAFA]"
-                      style={display}
-                    >
-                      {result.registration.event.title}
-                    </dd>
+                    <p className="mt-2 font-mono text-[10px] font-bold uppercase tracking-[0.24em] text-white/45">
+                      {result.registration.participant.email}
+                    </p>
                   </div>
 
-                  <div>
-                    <dt
-                      className="text-[10px] uppercase tracking-[0.28em] text-[#71717A]"
-                      style={mono}
-                    >
-                      Status
-                    </dt>
-                    <dd className="mt-2">
-                      <span
-                        className={
-                          'inline-flex items-center gap-2 rounded-full border px-2.5 py-1 text-[10px] font-medium uppercase tracking-[0.2em] ' +
-                          (result.registration.status === 'ATTENDED'
-                            ? 'border-[#3F7355]/40 bg-[#3F7355]/15 text-[#7FE5A8]'
-                            : 'border-[#8B6914]/40 bg-[#8B6914]/15 text-[#D4A853]')
-                        }
-                        style={mono}
+                  {/* Divider */}
+                  <div className="mt-7 h-px bg-white/[0.10]" />
+
+                  {/* Event info */}
+                  <dl className="mt-7 grid grid-cols-2 gap-x-6 gap-y-6">
+                    <div className="col-span-2">
+                      <dt className="font-mono text-[10px] font-bold uppercase tracking-[0.28em] text-white/40">
+                        Event
+                      </dt>
+                      <dd
+                        className="mt-2 text-base font-black leading-snug tracking-[-0.035em] text-white"
+                        style={display}
                       >
+                        {result.registration.event.title}
+                      </dd>
+                    </div>
+
+                    <div>
+                      <dt className="font-mono text-[10px] font-bold uppercase tracking-[0.28em] text-white/40">
+                        Status
+                      </dt>
+                      <dd className="mt-2">
                         <span
                           className={
-                            'h-1 w-1 rounded-full ' +
+                            'inline-flex items-center gap-2 rounded-full border px-2.5 py-1 font-mono text-[10px] font-bold uppercase tracking-[0.2em] ' +
                             (result.registration.status === 'ATTENDED'
-                              ? 'bg-[#7FE5A8]'
-                              : 'bg-[#D4A853]')
+                              ? 'border-emerald-300/40 bg-emerald-300/[0.15] text-emerald-200'
+                              : 'border-amber-300/40 bg-amber-300/[0.15] text-amber-200')
                           }
-                        />
-                        {result.registration.status}
-                      </span>
-                    </dd>
-                  </div>
+                        >
+                          <span
+                            className={
+                              'h-1 w-1 rounded-full ' +
+                              (result.registration.status === 'ATTENDED'
+                                ? 'bg-emerald-300 shadow-[0_0_6px_rgba(110,231,183,0.9)]'
+                                : 'bg-amber-300 shadow-[0_0_6px_rgba(252,211,77,0.9)]')
+                            }
+                          />
+                          {result.registration.status}
+                        </span>
+                      </dd>
+                    </div>
 
-                  <div>
-                    <dt
-                      className="text-[10px] uppercase tracking-[0.28em] text-[#71717A]"
-                      style={mono}
-                    >
-                      Registered
-                    </dt>
-                    <dd
-                      className="mt-2 text-xs text-[#FAFAFA]"
-                      style={mono}
-                    >
-                      {formatDate(result.registration.registeredAt)}
-                    </dd>
-                  </div>
-                </dl>
+                    <div>
+                      <dt className="font-mono text-[10px] font-bold uppercase tracking-[0.28em] text-white/40">
+                        Registered
+                      </dt>
+                      <dd className="mt-2 font-mono text-[11px] font-bold text-white/85">
+                        {formatDate(result.registration.registeredAt)}
+                      </dd>
+                    </div>
+                  </dl>
 
-                {/* Message */}
-                <p className="mt-8 border-t border-white/[0.08] pt-6 text-center text-sm leading-relaxed text-[#A1A1AA]">
-                  {result.message}
-                </p>
+                  {/* Message */}
+                  <p className="mt-7 border-t border-white/[0.10] pt-5 text-center text-sm leading-relaxed text-white/55">
+                    {result.message}
+                  </p>
+                </div>
               </div>
             </div>
 
             {/* Actions */}
-            <div className="mt-8 flex flex-col gap-4 sm:flex-row sm:justify-center">
+            <div className="mt-7 flex flex-col gap-3 sm:flex-row sm:justify-center">
               <button
                 type="button"
                 onClick={scanAnother}
-                className="group relative flex items-center justify-center gap-3 overflow-hidden rounded-full bg-[linear-gradient(120deg,#D4A853,#A8801F_60%,#8B6914)] px-7 py-3.5 text-[11px] font-medium uppercase tracking-[0.32em] text-[#0A0A0A] shadow-[0_0_40px_-10px_rgba(212,168,83,0.9)] transition duration-300 hover:-translate-y-0.5 hover:shadow-[0_0_55px_-8px_rgba(212,168,83,1)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D4A853] focus-visible:ring-offset-2 focus-visible:ring-offset-[#09090B]"
-                style={mono}
+                className="group relative inline-flex items-center justify-center gap-3 overflow-hidden rounded-full border border-cyan-300/30 bg-gradient-to-r from-cyan-300/15 via-violet-400/15 to-pink-400/15 px-7 py-3.5 font-mono text-[10px] font-bold uppercase tracking-[0.32em] text-white shadow-[0_0_45px_-12px_rgba(34,211,238,0.8)] transition duration-300 hover:-translate-y-0.5 hover:border-cyan-300/50 hover:from-cyan-300/25 hover:via-violet-400/25 hover:to-pink-400/25 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-300/60"
               >
                 <span className="relative z-10">Scan another</span>
+
                 <span
                   aria-hidden
                   className="relative z-10 inline-block transition-transform duration-500 group-hover:translate-x-1"
                 >
                   →
                 </span>
+
                 <span
                   aria-hidden
-                  className="absolute inset-0 -translate-x-full bg-[linear-gradient(90deg,transparent,rgba(255,255,255,0.5),transparent)] transition-transform duration-1000 group-hover:translate-x-full"
+                  className="absolute inset-y-0 left-[-40%] w-[35%] -skew-x-12 bg-gradient-to-r from-transparent via-white/[0.14] to-transparent opacity-0 transition-opacity duration-300 group-hover:opacity-100"
                 />
               </button>
 
               <Link
                 href={`/organizer/events/${eventId}/registrations`}
-                className="group inline-flex items-center justify-center gap-3 rounded-full border border-white/15 bg-white/[0.02] px-7 py-3.5 text-[11px] font-medium uppercase tracking-[0.32em] text-[#FAFAFA] backdrop-blur-md transition duration-300 hover:-translate-y-0.5 hover:border-white/30 hover:bg-white/[0.06] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D4A853]/70 focus-visible:ring-offset-4 focus-visible:ring-offset-[#09090B]"
-                style={mono}
+                className="group inline-flex items-center justify-center gap-3 rounded-full border border-white/[0.10] bg-white/[0.04] px-7 py-3.5 font-mono text-[10px] font-bold uppercase tracking-[0.32em] text-white/65 backdrop-blur-md transition duration-300 hover:-translate-y-0.5 hover:border-white/[0.20] hover:bg-white/[0.08] hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-300/60"
               >
                 View registrations
+
                 <span
                   aria-hidden
                   className="inline-block transition-transform duration-500 group-hover:translate-x-1"
@@ -895,27 +1002,46 @@ export default function CheckInPage() {
 
       {/* ═══════════════════════════════════════════════════════════
           Footer
-          ═══════════════════════════════════════════════════════════ */}
-      <footer className="relative z-10 mx-auto max-w-[110rem] border-t border-white/[0.06] px-5 py-8 sm:px-8">
-        <div className="flex flex-col items-center justify-between gap-3 sm:flex-row">
-          <p
-            className="text-[10px] uppercase tracking-[0.32em] text-[#52525B]"
-            style={mono}
-          >
-            © 2026 EventX · Check-in station
-          </p>
-          <p
-            className="text-[10px] uppercase tracking-[0.32em] text-[#52525B]"
-            style={mono}
-          >
-            {scanning
-              ? 'Scanning · Live'
-              : result
-                ? isAlready
-                  ? 'Duplicate detected'
-                  : 'Checked in'
-                : 'Waiting'}
-          </p>
+      ═══════════════════════════════════════════════════════════ */}
+
+      <footer className="relative z-10 border-t border-white/[0.06]">
+        <div className="mx-auto max-w-[110rem] px-5 py-8 sm:px-8">
+          <div className="flex flex-col items-center justify-between gap-3 sm:flex-row">
+            <Link
+              href="/organizer"
+              className="group flex items-center gap-2"
+              style={display}
+            >
+              <span className="relative grid h-8 w-8 place-items-center overflow-hidden rounded-lg border border-cyan-300/25 bg-cyan-300/10">
+                <span
+                  className="absolute inset-0 bg-[conic-gradient(from_0deg,transparent,#67e8f9,transparent_35%)] opacity-60"
+                  style={{ animation: 'orbit 5s linear infinite' }}
+                />
+
+                <span className="relative text-xs font-black text-cyan-200">
+                  X
+                </span>
+              </span>
+
+              <span className="text-lg font-black tracking-[-0.04em] text-white">
+                Event<span className="text-cyan-300">X</span>
+              </span>
+
+              <span className="ml-1 font-mono text-[8px] font-bold uppercase tracking-[0.3em] text-white/35">
+                Check-in station
+              </span>
+            </Link>
+
+            <p className="font-mono text-[10px] font-bold uppercase tracking-[0.32em] text-white/30">
+              {scanning
+                ? 'Scanning · Live'
+                : result
+                  ? isAlready
+                    ? 'Duplicate detected'
+                    : 'Checked in'
+                  : 'Waiting'}
+            </p>
+          </div>
         </div>
       </footer>
     </main>

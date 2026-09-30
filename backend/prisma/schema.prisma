@@ -8,8 +8,15 @@ datasource db {
 }
 
 enum UserRole {
+  SUPER_ADMIN
+  PARTICIPANT
+}
+
+enum OrganizationRole {
+  OWNER
   ADMIN
   ORGANIZER
+  STAFF
   PARTICIPANT
 }
 
@@ -37,10 +44,45 @@ model User {
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
-  organizedEvents Event[] @relation("EventOrganizer")
+  memberships     OrganizationMember[]
+  organizedEvents Event[]              @relation("EventOrganizer")
   registrations   Registration[]
   certificates    Certificate[]
   feedbacks       Feedback[]
+
+  @@index([role])
+  @@index([email])
+}
+
+model Organization {
+  id          Int      @id @default(autoincrement())
+  name        String
+  slug        String   @unique
+  description String?
+  logo        String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  members OrganizationMember[]
+  events  Event[]
+
+  @@index([name])
+}
+
+model OrganizationMember {
+  id             Int              @id @default(autoincrement())
+  role           OrganizationRole @default(PARTICIPANT)
+  joinedAt       DateTime         @default(now())
+  userId         Int
+  organizationId Int
+
+  user         User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, organizationId])
+  @@index([userId])
+  @@index([organizationId])
+  @@index([role])
 }
 
 model Event {
@@ -55,16 +97,21 @@ model Event {
   createdAt   DateTime    @default(now())
   updatedAt   DateTime    @updatedAt
 
-  organizerId Int
-  organizer   User @relation("EventOrganizer", fields: [organizerId], references: [id])
+  organizationId Int
+  organizerId    Int
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  organizer    User         @relation("EventOrganizer", fields: [organizerId], references: [id])
 
   registrations Registration[]
   certificates  Certificate[]
   feedbacks     Feedback[]
 
+  @@index([organizationId])
   @@index([organizerId])
   @@index([status])
   @@index([startDate])
+  @@index([organizationId, status])
 }
 
 model Registration {
@@ -81,6 +128,9 @@ model Registration {
 
   @@unique([userId, eventId])
   @@index([eventId])
+  @@index([userId])
+  @@index([status])
+  @@index([eventId, status])
 }
 
 model Feedback {
@@ -97,6 +147,7 @@ model Feedback {
 
   @@unique([userId, eventId])
   @@index([eventId])
+  @@index([userId])
 }
 
 model Certificate {
@@ -109,8 +160,9 @@ model Certificate {
   eventId Int
 
   user  User  @relation(fields: [userId], references: [id], onDelete: Cascade)
-  event Event @relation(fields: [eventId], references: [id])
+  event Event @relation(fields: [eventId], references: [id], onDelete: Cascade)
 
   @@unique([userId, eventId])
   @@index([userId])
+  @@index([eventId])
 }

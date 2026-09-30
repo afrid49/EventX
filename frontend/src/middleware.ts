@@ -4,6 +4,10 @@ const PROTECTED_ROUTES = [
   '/dashboard',
   '/organizer',
   '/admin',
+  '/organizations',
+  '/registrations',
+  '/certificates',
+  '/feedback',
 ];
 
 function isTokenExpired(token: string): boolean {
@@ -23,9 +27,7 @@ function isTokenExpired(token: string): boolean {
       ).toString('utf-8'),
     );
 
-    if (
-      typeof payload.exp !== 'number'
-    ) {
+    if (typeof payload.exp !== 'number') {
       return true;
     }
 
@@ -35,17 +37,14 @@ function isTokenExpired(token: string): boolean {
   }
 }
 
-export function middleware(
-  request: NextRequest,
-) {
+export function middleware(request: NextRequest) {
   const { pathname } = request.nextUrl;
 
-  const isProtectedRoute =
-    PROTECTED_ROUTES.some(
-      (route) =>
-        pathname === route ||
-        pathname.startsWith(`${route}/`),
-    );
+  const isProtectedRoute = PROTECTED_ROUTES.some(
+    (route) =>
+      pathname === route ||
+      pathname.startsWith(`${route}/`),
+  );
 
   if (!isProtectedRoute) {
     return NextResponse.next();
@@ -54,7 +53,9 @@ export function middleware(
   const token =
     request.cookies.get('eventx_token')?.value;
 
-  // No authentication cookie
+  /*
+   * No authentication cookie
+   */
   if (!token) {
     const loginUrl = new URL(
       '/login',
@@ -69,7 +70,9 @@ export function middleware(
     return NextResponse.redirect(loginUrl);
   }
 
-  // Expired / malformed token
+  /*
+   * Expired or malformed token
+   */
   if (isTokenExpired(token)) {
     const loginUrl = new URL(
       '/login',
@@ -91,6 +94,16 @@ export function middleware(
     return response;
   }
 
+  /*
+   * Token exists and is not expired.
+   *
+   * Actual authorization is handled by
+   * the backend using:
+   *
+   * - UserRole
+   * - OrganizationRole
+   * - event permissions
+   */
   return NextResponse.next();
 }
 
@@ -99,5 +112,9 @@ export const config = {
     '/dashboard/:path*',
     '/organizer/:path*',
     '/admin/:path*',
+    '/organizations/:path*',
+    '/registrations/:path*',
+    '/certificates/:path*',
+    '/feedback/:path*',
   ],
 };

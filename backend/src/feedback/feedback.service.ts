@@ -5,35 +5,52 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 
+import { Prisma } from '../generated/prisma/client.js';
+
 import {
+  OrganizationRole,
   RegistrationStatus,
   UserRole,
 } from '../generated/prisma/enums.js';
 
 import { PrismaService } from '../prisma/prisma.service.js';
+import { AuthorizationService } from '../auth/authorization.service.js';
+
 import { CreateFeedbackDto } from './dto/create-feedback.dto.js';
 
 @Injectable()
 export class FeedbackService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly authorization: AuthorizationService,
+  ) {}
+
+  // ============================================
+  // SUBMIT FEEDBACK
+  // ============================================
 
   async create(
     eventId: number,
     userId: number,
     dto: CreateFeedbackDto,
   ) {
-    // Check whether the event exists
-    const event = await this.prisma.event.findUnique({
-      where: {
-        id: eventId,
-      },
-    });
+    const event =
+      await this.prisma.event.findUnique({
+        where: {
+          id: eventId,
+        },
+        select: {
+          id: true,
+          title: true,
+        },
+      });
 
     if (!event) {
-      throw new NotFoundException('Event not found');
+      throw new NotFoundException(
+        'Event not found',
+      );
     }
 
-    // Check participant registration
     const registration =
       await this.prisma.registration.findUnique({
         where: {
@@ -41,6 +58,10 @@ export class FeedbackService {
             userId,
             eventId,
           },
+        },
+        select: {
+          id: true,
+          status: true,
         },
       });
 
@@ -50,7 +71,6 @@ export class FeedbackService {
       );
     }
 
-    // Only participants who attended can submit feedback
     if (
       registration.status !==
       RegistrationStatus.ATTENDED
@@ -60,7 +80,6 @@ export class FeedbackService {
       );
     }
 
-    // Check whether feedback already exists
     const existingFeedback =
       await this.prisma.feedback.findUnique({
         where: {
@@ -68,6 +87,9 @@ export class FeedbackService {
             userId,
             eventId,
           },
+        },
+        select: {
+          id: true,
         },
       });
 
@@ -77,35 +99,71 @@ export class FeedbackService {
       );
     }
 
-    // Create feedback
-    const feedback =
-      await this.prisma.feedback.create({
-        data: {
-          rating: dto.rating,
-          comment: dto.comment,
-          userId,
-          eventId,
-        },
-        include: {
-          event: {
-            select: {
-              id: true,
-              title: true,
+    try {
+      const feedback =
+        await this.prisma.feedback.create({
+          data: {
+            rating: dto.rating,
+            comment:
+              dto.comment?.trim() || null,
+            userId,
+            eventId,
+          },
+          include: {
+            event: {
+              select: {
+                id: true,
+                title: true,
+              },
             },
           },
-        },
-      });
+        });
 
-    return {
-      message: 'Feedback submitted successfully',
-      feedback,
-    };
+      return {
+        message:
+          'Feedback submitted successfully',
+        feedback,
+      };
+    } catch (error) {
+      if (
+        error instanceof
+          Prisma.PrismaClientKnownRequestError &&
+        error.code === 'P2002'
+      ) {
+        throw new ConflictException(
+          'You have already submitted feedback for this event',
+        );
+      }
+
+      throw error;
+    }
   }
+
+  // ============================================
+  // GET MY FEEDBACK
+  // ============================================
 
   async getMyFeedback(
     eventId: number,
     userId: number,
   ) {
+    const event =
+      await this.prisma.event.findUnique({
+        where: {
+          id: eventId,
+        },
+        select: {
+          id: true,
+          title: true,
+        },
+      });
+
+    if (!event) {
+      throw new NotFoundException(
+        'Event not found',
+      );
+    }
+
     const feedback =
       await this.prisma.feedback.findUnique({
         where: {
@@ -137,30 +195,75 @@ export class FeedbackService {
     };
   }
 
+  // ============================================
+  // REQUIRE FEEDBACK MANAGEMENT ACCESS
+  // ============================================
+
+  private async requireFeedbackManagement(
+    eventId: number,
+    userId: number,
+    userRole: UserRole,
+  ) {
+    const event =
+      await this.authorization.getEventWithOrganization(
+        eventId,
+      );
+
+    if (
+      userRole === UserRole.SUPER_ADMIN
+    ) {
+      return event;
+    }
+
+    const membership =
+      await this.authorization.getOrganizationMembership(
+        userId,
+        event.organizationId,
+      );
+
+    if (
+      membership.role ===
+        OrganizationRole.OWNER ||
+      membership.role ===
+        OrganizationRole.ADMIN
+    ) {
+      return event;
+    }
+
+    if (
+      membership.role ===
+      OrganizationRole.ORGANIZER
+    ) {
+      if (
+        event.organizerId !== userId
+      ) {
+        throw new ForbiddenException(
+          'You can only view feedback for events you organize',
+        );
+      }
+
+      return event;
+    }
+
+    throw new ForbiddenException(
+      'You do not have permission to view feedback for this event',
+    );
+  }
+
+  // ============================================
+  // GET EVENT FEEDBACK
+  // ============================================
+
   async getEventFeedback(
     eventId: number,
     userId: number,
     userRole: UserRole,
   ) {
-    const event = await this.prisma.event.findUnique({
-      where: {
-        id: eventId,
-      },
-    });
-
-    if (!event) {
-      throw new NotFoundException('Event not found');
-    }
-
-    // Only admin or event organizer can view feedback
-    if (
-      userRole !== UserRole.ADMIN &&
-      event.organizerId !== userId
-    ) {
-      throw new ForbiddenException(
-        'You can only view feedback for your own events',
-      );
-    }
+    await this.requireFeedbackManagement(
+      eventId,
+      userId,
+      userRole,
+    );
 
     return this.prisma.feedback.findMany({
       where: {
@@ -175,6 +278,13 @@ export class FeedbackService {
             avatar: true,
           },
         },
+        event: {
+          select: {
+            id: true,
+            title: true,
+            organizationId: true,
+          },
+        },
       },
       orderBy: {
         createdAt: 'desc',
@@ -182,30 +292,21 @@ export class FeedbackService {
     });
   }
 
+  // ============================================
+  // GET FEEDBACK STATISTICS
+  // ============================================
+
   async getStats(
     eventId: number,
     userId: number,
     userRole: UserRole,
   ) {
-    const event = await this.prisma.event.findUnique({
-      where: {
-        id: eventId,
-      },
-    });
-
-    if (!event) {
-      throw new NotFoundException('Event not found');
-    }
-
-    // Only admin or event organizer can view statistics
-    if (
-      userRole !== UserRole.ADMIN &&
-      event.organizerId !== userId
-    ) {
-      throw new ForbiddenException(
-        'You can only view feedback statistics for your own events',
+    const event =
+      await this.requireFeedbackManagement(
+        eventId,
+        userId,
+        userRole,
       );
-    }
 
     const feedbacks =
       await this.prisma.feedback.findMany({
@@ -217,7 +318,8 @@ export class FeedbackService {
         },
       });
 
-    const totalResponses = feedbacks.length;
+    const totalResponses =
+      feedbacks.length;
 
     const averageRating =
       totalResponses > 0
@@ -237,13 +339,19 @@ export class FeedbackService {
     };
 
     for (const feedback of feedbacks) {
-      ratingDistribution[
-        feedback.rating as 1 | 2 | 3 | 4 | 5
-      ]++;
+      const rating =
+        feedback.rating as
+          | 1
+          | 2
+          | 3
+          | 4
+          | 5;
+
+      ratingDistribution[rating]++;
     }
 
     return {
-      eventId,
+      eventId: event.id,
       eventTitle: event.title,
       totalResponses,
       averageRating: Number(

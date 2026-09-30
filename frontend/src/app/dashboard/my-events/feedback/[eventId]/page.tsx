@@ -271,41 +271,43 @@ export default function FeedbackPage() {
     loadFeedback();
   }, [eventId]);
 
-  const handleSubmit = async (e: FormEvent<HTMLFormElement>) => {
-    e.preventDefault();
+  const handleSubmit = async () => {
+  if (submitting || submitted) {
+    return;
+  }
 
-    if (rating < 1 || rating > 5) {
-      setError('Please select a rating from 1 to 5.');
-      return;
-    }
+  if (rating < 1 || rating > 5) {
+    setError('Please select a rating from 1 to 5.');
+    return;
+  }
 
-    try {
-      setSubmitting(true);
-      setError('');
-      setSuccess('');
+  try {
+    setSubmitting(true);
+    setError('');
+    setSuccess('');
 
-      await api.post(`/feedback/events/${eventId}`, {
-        rating,
-        comment: comment.trim() || undefined,
-      });
+    await api.post(`/feedback/events/${eventId}`, {
+      rating,
+      comment: comment.trim() || undefined,
+    });
 
+    setSubmitted(true);
+    setSuccess('Feedback submitted successfully!');
+  } catch (err: any) {
+    console.error(err);
+
+    if (err.response?.status === 409) {
       setSubmitted(true);
-      setSuccess('Feedback submitted successfully!');
-    } catch (err: any) {
-      console.error(err);
-
-      if (err.response?.status === 409) {
-        setSubmitted(true);
-        setError('You have already submitted feedback for this event.');
-      } else {
-        setError(
-          err.response?.data?.message || 'Failed to submit feedback.',
-        );
-      }
-    } finally {
-      setSubmitting(false);
+      setError('You have already submitted feedback for this event.');
+    } else {
+      setError(
+        err.response?.data?.message || 'Failed to submit feedback.',
+      );
     }
-  };
+  } finally {
+    setSubmitting(false);
+  }
+};
 
   const ratingLabels = [
     'We can do better',
@@ -642,11 +644,7 @@ export default function FeedbackPage() {
                  FORM STATE
                  ───────────────────────────────────────────────── */
 
-              <form
-                onSubmit={handleSubmit}
-                className="feedback-fade-up-1"
-                noValidate
-              >
+              <div className="feedback-fade-up-1">
                 {/* ───────────────────────────────────────────────
                     RATING CARD
                    ─────────────────────────────────────────────── */}
@@ -940,8 +938,9 @@ export default function FeedbackPage() {
 
                 <div className="feedback-fade-up-3 mt-7">
                   <button
-                    type="submit"
-                    disabled={submitting || rating === 0}
+                    type="button"
+                    onClick={handleSubmit}
+                    disabled={submitting || submitted || rating === 0}
                     className="group relative flex w-full items-center justify-center gap-3 overflow-hidden rounded-2xl border border-cyan-300/30 bg-gradient-to-r from-cyan-300/15 via-violet-400/15 to-pink-400/15 px-6 py-5 font-mono text-[10px] font-bold uppercase tracking-[0.32em] text-white shadow-[0_20px_70px_-30px_rgba(103,232,249,0.45)] transition-all duration-300 hover:-translate-y-0.5 hover:border-cyan-300/50 hover:from-cyan-300/25 hover:via-violet-400/25 hover:to-pink-400/25 hover:shadow-[0_25px_80px_-30px_rgba(103,232,249,0.6)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-300/60 disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:translate-y-0"
                   >
                     {submitting ? (
@@ -982,7 +981,7 @@ export default function FeedbackPage() {
                     <span className="h-px w-8 bg-white/[0.10]" />
                   </div>
                 </div>
-              </form>
+              </div>
             )}
           </div>
         </div>

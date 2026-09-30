@@ -10,13 +10,20 @@ import {
   Request,
   UseGuards,
 } from '@nestjs/common';
-import { CheckInDto } from './dto/check-in.dto.js';
 
+import { CheckInDto } from './dto/check-in.dto.js';
 import { RegistrationsService } from './registrations.service.js';
 
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard.js';
-
 import { UserRole } from '../generated/prisma/enums.js';
+
+interface AuthenticatedRequest {
+  user: {
+    id: number;
+    email: string;
+    role: UserRole;
+  };
+}
 
 @Controller('registrations')
 @UseGuards(JwtAuthGuard)
@@ -28,12 +35,7 @@ export class RegistrationsController {
   @Post('events/:eventId')
   register(
     @Param('eventId', ParseIntPipe) eventId: number,
-    @Request()
-    req: {
-      user: {
-        id: number;
-      };
-    },
+    @Request() req: AuthenticatedRequest,
   ) {
     return this.registrationsService.register(
       req.user.id,
@@ -44,12 +46,7 @@ export class RegistrationsController {
   @Delete('events/:eventId')
   cancel(
     @Param('eventId', ParseIntPipe) eventId: number,
-    @Request()
-    req: {
-      user: {
-        id: number;
-      };
-    },
+    @Request() req: AuthenticatedRequest,
   ) {
     return this.registrationsService.cancel(
       req.user.id,
@@ -59,12 +56,7 @@ export class RegistrationsController {
 
   @Get('my')
   getMyRegistrations(
-    @Request()
-    req: {
-      user: {
-        id: number;
-      };
-    },
+    @Request() req: AuthenticatedRequest,
   ) {
     return this.registrationsService.getMyRegistrations(
       req.user.id,
@@ -74,13 +66,7 @@ export class RegistrationsController {
   @Get('events/:eventId')
   getEventRegistrations(
     @Param('eventId', ParseIntPipe) eventId: number,
-    @Request()
-    req: {
-      user: {
-        id: number;
-        role: UserRole;
-      };
-    },
+    @Request() req: AuthenticatedRequest,
   ) {
     return this.registrationsService.getEventRegistrations(
       eventId,
@@ -92,13 +78,7 @@ export class RegistrationsController {
   @Get('events/:eventId/stats')
   getEventRegistrationStats(
     @Param('eventId', ParseIntPipe) eventId: number,
-    @Request()
-    req: {
-      user: {
-        id: number;
-        role: UserRole;
-      };
-    },
+    @Request() req: AuthenticatedRequest,
   ) {
     return this.registrationsService.getEventRegistrationStats(
       eventId,
@@ -109,14 +89,12 @@ export class RegistrationsController {
 
   @Patch(':registrationId/attend')
   markAsAttended(
-    @Param('registrationId', ParseIntPipe) registrationId: number,
-    @Request()
-    req: {
-      user: {
-        id: number;
-        role: UserRole;
-      };
-    },
+    @Param(
+      'registrationId',
+      ParseIntPipe,
+    )
+    registrationId: number,
+    @Request() req: AuthenticatedRequest,
   ) {
     return this.registrationsService.markAsAttended(
       registrationId,
@@ -124,21 +102,16 @@ export class RegistrationsController {
       req.user.role,
     );
   }
+
   @Post('check-in')
-checkIn(
-  @Body() checkInDto: CheckInDto,
-  @Request()
-  req: {
-    user: {
-      id: number;
-      role: UserRole;
-    };
-  },
-) {
-  return this.registrationsService.checkIn(
-    checkInDto.token,
-    req.user.id,
-    req.user.role,
-  );
-}
+  checkIn(
+    @Body() checkInDto: CheckInDto,
+    @Request() req: AuthenticatedRequest,
+  ) {
+    return this.registrationsService.checkIn(
+      checkInDto.token,
+      req.user.id,
+      req.user.role,
+    );
+  }
 }

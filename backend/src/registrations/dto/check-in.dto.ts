@@ -1,7 +1,12 @@
-import { IsString, MinLength } from 'class-validator';
+import {
+  IsNotEmpty,
+  IsString,
+  MaxLength,
+} from 'class-validator';
 
 export class CheckInDto {
   @IsString()
-  @MinLength(1)
+  @IsNotEmpty()
+  @MaxLength(500)
   token: string;
 }

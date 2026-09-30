@@ -12,8 +12,17 @@ import {
 import type { Response } from 'express';
 
 import { CertificatesService } from './certificates.service.js';
+
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard.js';
 import { UserRole } from '../generated/prisma/enums.js';
+
+interface AuthenticatedRequest {
+  user: {
+    id: number;
+    email?: string;
+    role: UserRole;
+  };
+}
 
 @Controller('certificates')
 @UseGuards(JwtAuthGuard)
@@ -22,21 +31,14 @@ export class CertificatesController {
     private readonly certificatesService: CertificatesService,
   ) {}
 
-  // ============================================
-  // GENERATE CERTIFICATE
-  // ORGANIZER / ADMIN
-  // ============================================
   @Post('registrations/:registrationId/generate')
   generateCertificate(
-    @Param('registrationId', ParseIntPipe)
+    @Param(
+      'registrationId',
+      ParseIntPipe,
+    )
     registrationId: number,
-    @Request()
-    req: {
-      user: {
-        id: number;
-        role: UserRole;
-      };
-    },
+    @Request() req: AuthenticatedRequest,
   ) {
     return this.certificatesService.generateCertificate(
       registrationId,
@@ -45,21 +47,14 @@ export class CertificatesController {
     );
   }
 
-  // ============================================
-  // GET EVENT CERTIFICATES
-  // ORGANIZER / ADMIN
-  // ============================================
   @Get('events/:eventId')
   getEventCertificates(
-    @Param('eventId', ParseIntPipe)
+    @Param(
+      'eventId',
+      ParseIntPipe,
+    )
     eventId: number,
-    @Request()
-    req: {
-      user: {
-        id: number;
-        role: UserRole;
-      };
-    },
+    @Request() req: AuthenticatedRequest,
   ) {
     return this.certificatesService.getEventCertificates(
       eventId,
@@ -68,38 +63,23 @@ export class CertificatesController {
     );
   }
 
-  // ============================================
-  // GET MY CERTIFICATES
-  // PARTICIPANT
-  // ============================================
   @Get('my')
   getMyCertificates(
-    @Request()
-    req: {
-      user: {
-        id: number;
-      };
-    },
+    @Request() req: AuthenticatedRequest,
   ) {
     return this.certificatesService.getMyCertificates(
       req.user.id,
     );
   }
 
-  // ============================================
-  // GET ONE CERTIFICATE
-  // ============================================
   @Get(':certificateId')
   getCertificate(
-    @Param('certificateId', ParseIntPipe)
+    @Param(
+      'certificateId',
+      ParseIntPipe,
+    )
     certificateId: number,
-    @Request()
-    req: {
-      user: {
-        id: number;
-        role: UserRole;
-      };
-    },
+    @Request() req: AuthenticatedRequest,
   ) {
     return this.certificatesService.getCertificate(
       certificateId,
@@ -108,20 +88,14 @@ export class CertificatesController {
     );
   }
 
-  // ============================================
-  // DOWNLOAD CERTIFICATE PDF
-  // ============================================
   @Get(':certificateId/pdf')
   async downloadCertificatePdf(
-    @Param('certificateId', ParseIntPipe)
+    @Param(
+      'certificateId',
+      ParseIntPipe,
+    )
     certificateId: number,
-    @Request()
-    req: {
-      user: {
-        id: number;
-        role: UserRole;
-      };
-    },
+    @Request() req: AuthenticatedRequest,
     @Res() res: Response,
   ) {
     const pdf =
