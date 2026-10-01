@@ -1,12 +1,7 @@
 'use client';
 
 import { useState } from 'react';
-
-interface Organization {
-  id: number;
-  name: string;
-  role: 'OWNER' | 'ADMIN' | 'ORGANIZER' | 'STAFF' | 'PARTICIPANT';
-}
+import type { Organization } from '@/lib/auth';
 
 interface OrganizationSwitcherProps {
   organizations?: Organization[];
@@ -14,13 +9,14 @@ interface OrganizationSwitcherProps {
   onChange?: (organization: Organization) => void;
 }
 
-const defaultOrganizations: Organization[] = [
-  { id: 1, name: 'AIUB', role: 'OWNER' },
-];
-
 const roleToneMap: Record<
   Organization['role'],
-  { label: string; classes: string; dot: string; glow: string }
+  {
+    label: string;
+    classes: string;
+    dot: string;
+    glow: string;
+  }
 > = {
   OWNER: {
     label: 'Owner',
@@ -28,24 +24,28 @@ const roleToneMap: Record<
     dot: 'bg-cyan-300',
     glow: 'rgba(34,211,238,0.8)',
   },
+
   ADMIN: {
     label: 'Admin',
     classes: 'text-violet-200',
     dot: 'bg-violet-300',
     glow: 'rgba(167,139,250,0.8)',
   },
+
   ORGANIZER: {
     label: 'Organizer',
     classes: 'text-pink-200',
     dot: 'bg-pink-300',
     glow: 'rgba(244,114,182,0.8)',
   },
+
   STAFF: {
     label: 'Staff',
     classes: 'text-emerald-200',
     dot: 'bg-emerald-300',
     glow: 'rgba(110,231,183,0.8)',
   },
+
   PARTICIPANT: {
     label: 'Participant',
     classes: 'text-white/70',
@@ -55,7 +55,7 @@ const roleToneMap: Record<
 };
 
 export default function OrganizationSwitcher({
-  organizations = defaultOrganizations,
+  organizations = [],
   activeOrganizationId,
   onChange,
 }: OrganizationSwitcherProps) {
@@ -75,9 +75,8 @@ export default function OrganizationSwitcher({
 
   return (
     <div className="relative">
-      {/* ============================================================
-          TRIGGER BUTTON
-      ============================================================ */}
+      {/* Trigger */}
+
       <button
         type="button"
         onClick={() => setOpen((value) => !value)}
@@ -89,23 +88,25 @@ export default function OrganizationSwitcher({
             : 'border-white/[.08] hover:-translate-y-0.5 hover:border-cyan-300/25 hover:bg-white/[.045]'
         }`}
       >
-        {/* Corner glow */}
         <span
           aria-hidden
           className="pointer-events-none absolute -right-10 -top-10 h-24 w-24 rounded-full bg-[radial-gradient(circle,rgba(103,232,249,.16),transparent_65%)] blur-xl"
         />
 
         <div className="relative flex min-w-0 items-center gap-3">
-          {/* Org avatar */}
           <span className="relative grid h-9 w-9 shrink-0 place-items-center overflow-hidden rounded-lg border border-cyan-300/25 bg-gradient-to-br from-cyan-400/20 to-violet-500/20">
             <span
               aria-hidden
               className="absolute inset-0 bg-[conic-gradient(from_0deg,transparent,#67e8f9,transparent_35%)] opacity-40"
-              style={{ animation: 'orbit 6s linear infinite' }}
+              style={{
+                animation: 'orbit 6s linear infinite',
+              }}
             />
 
             <span className="relative font-mono text-[10px] font-black tracking-[.1em] text-cyan-100">
-              {activeOrganization.name.slice(0, 2).toUpperCase()}
+              {activeOrganization.name
+                .slice(0, 2)
+                .toUpperCase()}
             </span>
           </span>
 
@@ -117,7 +118,9 @@ export default function OrganizationSwitcher({
             <div className="mt-1 flex items-center gap-1.5">
               <span
                 className={`h-1 w-1 shrink-0 rounded-full ${activeTone.dot}`}
-                style={{ boxShadow: `0 0 8px ${activeTone.glow}` }}
+                style={{
+                  boxShadow: `0 0 8px ${activeTone.glow}`,
+                }}
               />
 
               <span
@@ -129,7 +132,6 @@ export default function OrganizationSwitcher({
           </div>
         </div>
 
-        {/* Chevron */}
         <span
           className={`relative grid h-6 w-6 shrink-0 place-items-center rounded-md border border-white/[.10] bg-white/[.025] text-white/50 transition-all duration-300 ${
             open
@@ -153,12 +155,10 @@ export default function OrganizationSwitcher({
         </span>
       </button>
 
-      {/* ============================================================
-          DROPDOWN
-      ============================================================ */}
+      {/* Dropdown */}
+
       {open && (
         <>
-          {/* Invisible click-catcher */}
           <button
             type="button"
             aria-label="Close organization switcher"
@@ -170,13 +170,11 @@ export default function OrganizationSwitcher({
             role="listbox"
             className="absolute left-0 right-0 top-[calc(100%+10px)] z-50 overflow-hidden rounded-2xl border border-white/[.10] bg-[#070914]/95 backdrop-blur-2xl shadow-[0_30px_80px_-20px_rgba(0,0,0,.9)]"
           >
-            {/* Top accent line */}
             <span
               aria-hidden
               className="absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-cyan-300/60 to-transparent"
             />
 
-            {/* Header */}
             <div className="flex items-center justify-between border-b border-white/[.08] px-4 py-3">
               <div className="flex items-center gap-2">
                 <span className="h-px w-3 bg-cyan-300/50" />
@@ -191,13 +189,15 @@ export default function OrganizationSwitcher({
               </span>
             </div>
 
-            {/* Organization list */}
             <div className="max-h-72 overflow-y-auto p-2">
               <div className="space-y-1">
                 {organizations.map((organization) => {
                   const isActive =
-                    organization.id === activeOrganization.id;
-                  const tone = roleToneMap[organization.role];
+                    organization.id ===
+                    activeOrganization.id;
+
+                  const tone =
+                    roleToneMap[organization.role];
 
                   return (
                     <button
@@ -215,7 +215,6 @@ export default function OrganizationSwitcher({
                           : 'hover:bg-white/[.045]'
                       }`}
                     >
-                      {/* Active left indicator */}
                       {isActive && (
                         <span
                           aria-hidden
@@ -223,7 +222,6 @@ export default function OrganizationSwitcher({
                         />
                       )}
 
-                      {/* Org avatar */}
                       <span
                         className={`relative grid h-9 w-9 shrink-0 place-items-center rounded-lg border font-mono text-[10px] font-black tracking-[.1em] transition ${
                           isActive
@@ -231,14 +229,17 @@ export default function OrganizationSwitcher({
                             : 'border-white/[.08] bg-white/[.04] text-white/50 group-hover:border-white/[.15] group-hover:text-white/80'
                         }`}
                       >
-                        {organization.name.slice(0, 2).toUpperCase()}
+                        {organization.name
+                          .slice(0, 2)
+                          .toUpperCase()}
                       </span>
 
-                      {/* Info */}
                       <div className="min-w-0 flex-1">
                         <p
                           className={`truncate text-sm font-bold tracking-[-.02em] transition ${
-                            isActive ? 'text-white' : 'text-white/80 group-hover:text-white'
+                            isActive
+                              ? 'text-white'
+                              : 'text-white/80 group-hover:text-white'
                           }`}
                         >
                           {organization.name}
@@ -247,7 +248,9 @@ export default function OrganizationSwitcher({
                         <div className="mt-1 flex items-center gap-1.5">
                           <span
                             className={`h-1 w-1 shrink-0 rounded-full ${tone.dot}`}
-                            style={{ boxShadow: `0 0 6px ${tone.glow}` }}
+                            style={{
+                              boxShadow: `0 0 6px ${tone.glow}`,
+                            }}
                           />
 
                           <span
@@ -258,7 +261,6 @@ export default function OrganizationSwitcher({
                         </div>
                       </div>
 
-                      {/* Active check */}
                       {isActive && (
                         <span className="grid h-5 w-5 shrink-0 place-items-center rounded-full border border-cyan-300/40 bg-cyan-300/[.12] text-cyan-200">
                           <svg
@@ -282,11 +284,16 @@ export default function OrganizationSwitcher({
               </div>
             </div>
 
-            {/* Footer — create org */}
+            {/* Create organization */}
+
             <div className="border-t border-white/[.08] p-2">
               <button
                 type="button"
-                onClick={() => setOpen(false)}
+                onClick={() => {
+                  setOpen(false);
+                  window.location.href =
+                    '/organizations/create';
+                }}
                 className="group flex w-full items-center gap-3 rounded-xl p-2.5 text-left transition hover:bg-white/[.045]"
               >
                 <span className="grid h-9 w-9 shrink-0 place-items-center rounded-lg border border-dashed border-white/[.15] bg-white/[.02] text-white/40 transition group-hover:border-cyan-300/40 group-hover:bg-cyan-300/[.06] group-hover:text-cyan-200">
@@ -319,7 +326,6 @@ export default function OrganizationSwitcher({
         </>
       )}
 
-      {/* Keyframes — injected once per mount */}
       <style
         dangerouslySetInnerHTML={{
           __html: `

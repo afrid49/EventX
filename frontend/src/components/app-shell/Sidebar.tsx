@@ -3,15 +3,14 @@
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useEffect, useState } from 'react';
+import type {
+  OrganizationRole,
+  PlatformRole,
+} from '@/lib/auth';
 
 interface SidebarProps {
-  role: 'SUPER_ADMIN' | 'PARTICIPANT';
-  organizationRole?:
-    | 'OWNER'
-    | 'ADMIN'
-    | 'ORGANIZER'
-    | 'STAFF'
-    | 'PARTICIPANT';
+  role: PlatformRole;
+  organizationRole?: OrganizationRole;
 }
 
 interface NavItem {
@@ -21,35 +20,107 @@ interface NavItem {
 }
 
 const participantNavigation: NavItem[] = [
-  { label: 'Overview', href: '/dashboard', icon: '⌂' },
-  { label: 'My Events', href: '/dashboard/events', icon: '◈' },
-  { label: 'QR Passes', href: '/dashboard/qr', icon: '▦' },
-  { label: 'Certificates', href: '/dashboard/certificates', icon: '◇' },
-  { label: 'Profile', href: '/dashboard/profile', icon: '○' },
+  {
+    label: 'Overview',
+    href: '/dashboard',
+    icon: '⌂',
+  },
+  {
+    label: 'My Events',
+    href: '/dashboard/events',
+    icon: '◈',
+  },
+  {
+    label: 'QR Passes',
+    href: '/dashboard/qr',
+    icon: '▦',
+  },
+  {
+    label: 'Certificates',
+    href: '/dashboard/certificates',
+    icon: '◇',
+  },
+  {
+    label: 'Profile',
+    href: '/dashboard/profile',
+    icon: '○',
+  },
 ];
 
 const organizationNavigation: NavItem[] = [
-  { label: 'Overview', href: '/organizer', icon: '⌂' },
-  { label: 'Events', href: '/organizer/events', icon: '◈' },
-  { label: 'Registrations', href: '/organizer/registrations', icon: '◎' },
-  { label: 'Attendance', href: '/organizer/attendance', icon: '✓' },
-  { label: 'Feedback', href: '/organizer/feedback', icon: '◇' },
-  { label: 'Certificates', href: '/organizer/certificates', icon: '▱' },
-  { label: 'Members', href: '/organizer/members', icon: '◌' },
-  { label: 'Settings', href: '/organizer/settings', icon: '⚙' },
+  {
+    label: 'Overview',
+    href: '/organizer',
+    icon: '⌂',
+  },
+  {
+    label: 'Events',
+    href: '/organizer/events',
+    icon: '◈',
+  },
+  {
+    label: 'Registrations',
+    href: '/organizer/registrations',
+    icon: '◎',
+  },
+  {
+    label: 'Attendance',
+    href: '/organizer/attendance',
+    icon: '✓',
+  },
+  {
+    label: 'Feedback',
+    href: '/organizer/feedback',
+    icon: '◇',
+  },
+  {
+    label: 'Certificates',
+    href: '/organizer/certificates',
+    icon: '▱',
+  },
+  {
+    label: 'Members',
+    href: '/organizer/members',
+    icon: '◌',
+  },
+  {
+    label: 'Settings',
+    href: '/organizer/settings',
+    icon: '⚙',
+  },
 ];
 
 const adminNavigation: NavItem[] = [
-  { label: 'Overview', href: '/admin', icon: '⌂' },
-  { label: 'Users', href: '/admin/users', icon: '◎' },
-  { label: 'Organizations', href: '/admin/organizations', icon: '▣' },
-  { label: 'Events', href: '/admin/events', icon: '◈' },
-  { label: 'Registrations', href: '/admin/registrations', icon: '▤' },
+  {
+    label: 'Overview',
+    href: '/admin',
+    icon: '⌂',
+  },
+  {
+    label: 'Users',
+    href: '/admin/users',
+    icon: '◎',
+  },
+  {
+    label: 'Organizations',
+    href: '/admin/organizations',
+    icon: '▣',
+  },
+  {
+    label: 'Events',
+    href: '/admin/events',
+    icon: '◈',
+  },
+  {
+    label: 'Registrations',
+    href: '/admin/registrations',
+    icon: '▤',
+  },
 ];
 
 function isOrganizationRole(
-  role?: SidebarProps['organizationRole'],
-) {
+  role?: OrganizationRole,
+): boolean {
   return (
     role === 'OWNER' ||
     role === 'ADMIN' ||
@@ -59,9 +130,9 @@ function isOrganizationRole(
 }
 
 function getNavigation(
-  role: SidebarProps['role'],
-  organizationRole?: SidebarProps['organizationRole'],
-) {
+  role: PlatformRole,
+  organizationRole?: OrganizationRole,
+): NavItem[] {
   if (role === 'SUPER_ADMIN') {
     return adminNavigation;
   }
@@ -70,13 +141,16 @@ function getNavigation(
     if (organizationRole === 'STAFF') {
       return organizationNavigation.filter(
         (item) =>
-          item.label !== 'Settings' && item.label !== 'Members',
+          item.label !== 'Settings' &&
+          item.label !== 'Members',
       );
     }
 
     if (organizationRole === 'ORGANIZER') {
       return organizationNavigation.filter(
-        (item) => !['Members', 'Settings'].includes(item.label),
+        (item) =>
+          item.label !== 'Members' &&
+          item.label !== 'Settings',
       );
     }
 
@@ -87,23 +161,44 @@ function getNavigation(
 }
 
 function getWorkspaceLabel(
-  role: SidebarProps['role'],
-  organizationRole?: SidebarProps['organizationRole'],
-) {
-  if (role === 'SUPER_ADMIN') return 'Platform Admin';
-  if (organizationRole === 'OWNER') return 'Organization Owner';
-  if (organizationRole === 'ADMIN') return 'Organization Admin';
-  if (organizationRole === 'ORGANIZER') return 'Event Organizer';
-  if (organizationRole === 'STAFF') return 'Event Staff';
+  role: PlatformRole,
+  organizationRole?: OrganizationRole,
+): string {
+  if (role === 'SUPER_ADMIN') {
+    return 'Platform Admin';
+  }
+
+  if (organizationRole === 'OWNER') {
+    return 'Organization Owner';
+  }
+
+  if (organizationRole === 'ADMIN') {
+    return 'Organization Admin';
+  }
+
+  if (organizationRole === 'ORGANIZER') {
+    return 'Event Organizer';
+  }
+
+  if (organizationRole === 'STAFF') {
+    return 'Event Staff';
+  }
+
   return 'Participant';
 }
 
 function getWorkspaceCode(
-  role: SidebarProps['role'],
-  organizationRole?: SidebarProps['organizationRole'],
-) {
-  if (role === 'SUPER_ADMIN') return 'SA';
-  if (organizationRole) return organizationRole.slice(0, 2);
+  role: PlatformRole,
+  organizationRole?: OrganizationRole,
+): string {
+  if (role === 'SUPER_ADMIN') {
+    return 'SA';
+  }
+
+  if (organizationRole) {
+    return organizationRole.slice(0, 2);
+  }
+
   return 'PT';
 }
 
@@ -118,30 +213,37 @@ export default function Sidebar({
     setMounted(true);
   }, []);
 
-  const navigation = getNavigation(role, organizationRole);
-  const workspaceLabel = getWorkspaceLabel(role, organizationRole);
-  const workspaceCode = getWorkspaceCode(role, organizationRole);
+  const navigation = getNavigation(
+    role,
+    organizationRole,
+  );
+
+  const workspaceLabel = getWorkspaceLabel(
+    role,
+    organizationRole,
+  );
+
+  const workspaceCode = getWorkspaceCode(
+    role,
+    organizationRole,
+  );
 
   return (
     <aside className="fixed inset-y-0 left-0 z-40 hidden w-64 lg:flex lg:flex-col">
-      {/* Ambient background — matches header glass */}
       <div className="absolute inset-0 border-r border-white/[.08] bg-[#070914]/85 backdrop-blur-2xl" />
 
-      {/* Subtle radial glow at bottom */}
       <div
         aria-hidden
         className="pointer-events-none absolute inset-x-0 bottom-0 h-64 bg-[radial-gradient(ellipse_at_bottom,rgba(103,232,249,.06),transparent_60%)]"
       />
 
-      {/* Right edge highlight */}
       <div
         aria-hidden
         className="pointer-events-none absolute inset-y-0 right-0 w-px bg-gradient-to-b from-transparent via-cyan-300/20 to-transparent"
       />
 
-      {/* ============================================================
-          BRAND
-      ============================================================ */}
+      {/* Brand */}
+
       <div className="relative flex h-20 shrink-0 items-center border-b border-white/[.08] px-5">
         <Link
           href="/"
@@ -154,7 +256,9 @@ export default function Sidebar({
           <span className="relative grid h-9 w-9 shrink-0 place-items-center overflow-hidden rounded-xl border border-cyan-300/25 bg-cyan-300/10 shadow-[0_0_25px_rgba(34,211,238,.15)]">
             <span
               className="absolute inset-0 bg-[conic-gradient(from_0deg,transparent,#67e8f9,transparent_35%)] opacity-60"
-              style={{ animation: 'orbit 5s linear infinite' }}
+              style={{
+                animation: 'orbit 5s linear infinite',
+              }}
             />
 
             <span className="relative text-sm font-black text-cyan-200">
@@ -174,9 +278,8 @@ export default function Sidebar({
         </Link>
       </div>
 
-      {/* ============================================================
-          NAVIGATION
-      ============================================================ */}
+      {/* Navigation */}
+
       <div className="relative flex-1 overflow-y-auto px-3 py-6">
         <p className="mb-4 flex items-center gap-2 px-3 font-mono text-[9px] font-bold uppercase tracking-[.32em] text-white/30">
           <span className="h-px w-3 bg-white/20" />
@@ -203,7 +306,6 @@ export default function Sidebar({
                     : 'text-white/50 hover:bg-white/[.04] hover:text-white'
                 }`}
               >
-                {/* Active left indicator */}
                 {isActive && (
                   <span
                     aria-hidden
@@ -211,7 +313,6 @@ export default function Sidebar({
                   />
                 )}
 
-                {/* Active background halo */}
                 {isActive && (
                   <span
                     aria-hidden
@@ -219,7 +320,6 @@ export default function Sidebar({
                   />
                 )}
 
-                {/* Icon tile */}
                 <span
                   className={`relative flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-sm transition-all duration-300 ${
                     isActive
@@ -230,7 +330,6 @@ export default function Sidebar({
                   {item.icon}
                 </span>
 
-                {/* Label */}
                 <span
                   className={`relative font-mono text-[10px] font-bold uppercase tracking-[.20em] ${
                     isActive ? 'text-cyan-100' : ''
@@ -239,7 +338,6 @@ export default function Sidebar({
                   {item.label}
                 </span>
 
-                {/* Sequence number on the right (subtle) */}
                 <span
                   className={`ml-auto font-mono text-[8px] font-bold tracking-[.15em] transition-opacity duration-300 ${
                     isActive
@@ -255,19 +353,16 @@ export default function Sidebar({
         </nav>
       </div>
 
-      {/* ============================================================
-          STATUS FOOTER
-      ============================================================ */}
+      {/* Status footer */}
+
       <div className="relative shrink-0 border-t border-white/[.08] p-4">
         <div className="group relative overflow-hidden rounded-xl border border-white/[.08] bg-white/[.025] p-3 backdrop-blur-md transition duration-500 hover:border-cyan-300/25 hover:bg-white/[.045]">
-          {/* Corner glow */}
           <span
             aria-hidden
             className="pointer-events-none absolute -right-8 -top-8 h-20 w-20 rounded-full bg-[radial-gradient(circle,rgba(103,232,249,.18),transparent_65%)] blur-xl"
           />
 
           <div className="relative flex items-center gap-3">
-            {/* Avatar */}
             <div className="relative flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-lg border border-cyan-300/25 bg-gradient-to-br from-cyan-400/20 to-violet-500/20">
               <span className="relative font-mono text-[10px] font-black tracking-[.1em] text-cyan-100">
                 {workspaceCode}
@@ -290,7 +385,6 @@ export default function Sidebar({
           </div>
         </div>
 
-        {/* System footer */}
         <div className="mt-3 flex items-center justify-between px-1">
           <span className="font-mono text-[7px] font-bold uppercase tracking-[.3em] text-white/25">
             v1.0.0
@@ -302,7 +396,6 @@ export default function Sidebar({
         </div>
       </div>
 
-      {/* Keyframes — injected once per mount */}
       {mounted && (
         <style
           dangerouslySetInnerHTML={{

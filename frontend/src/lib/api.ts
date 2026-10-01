@@ -21,4 +21,33 @@ api.interceptors.request.use((config) => {
   return config;
 });
 
+api.interceptors.response.use(
+  (response) => response,
+  (error) => {
+    if (
+      typeof window !== 'undefined' &&
+      error.response?.status === 401
+    ) {
+      const currentPath = window.location.pathname;
+
+      /*
+       * Don't redirect repeatedly when already on auth pages.
+       */
+      if (
+        currentPath !== '/login' &&
+        currentPath !== '/register'
+      ) {
+        localStorage.removeItem('accessToken');
+        localStorage.removeItem('user');
+        localStorage.removeItem('organizations');
+        localStorage.removeItem('activeOrganizationId');
+
+        window.location.href = '/login';
+      }
+    }
+
+    return Promise.reject(error);
+  },
+);
+
 export default api;
