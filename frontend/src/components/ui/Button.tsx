@@ -1,3 +1,4 @@
+
 'use client';
 
 import React from 'react';
@@ -28,77 +29,62 @@ export default function Button({
   withArrow = false,
   className = '',
   disabled,
+  type = 'button',
   ...props
 }: ButtonProps) {
   const base =
-    'group relative inline-flex items-center justify-center gap-2 overflow-hidden rounded-full font-mono font-bold uppercase tracking-[.22em] transition duration-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-300 focus-visible:ring-offset-2 focus-visible:ring-offset-[#03040B] disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:translate-y-0';
+    'group inline-flex items-center justify-center gap-2 rounded-lg font-semibold transition duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50 motion-reduce:transition-none';
 
   const variants: Record<ButtonVariant, string> = {
-    /* Cyan → violet gradient, matches landing CTA + login submit */
     primary:
-      'border border-cyan-200/40 bg-gradient-to-r from-cyan-300 via-cyan-400 to-violet-400 text-[#031016] shadow-[0_0_45px_-12px_rgba(34,211,238,.8)] hover:-translate-y-0.5 hover:shadow-[0_0_60px_-8px_rgba(139,92,246,.9)]',
+      'bg-indigo-600 text-white shadow-lg shadow-indigo-600/20 hover:bg-indigo-500',
 
-    /* Glass panel — matches nav / card surfaces */
     secondary:
-      'border border-white/[.10] bg-white/[.04] text-white/80 backdrop-blur-xl hover:-translate-y-0.5 hover:border-white/[.20] hover:bg-white/[.07] hover:text-white',
+      'border border-slate-300 bg-white text-slate-800 hover:bg-slate-50',
 
-    /* Text-only — matches footer links / subtle actions */
     ghost:
-      'text-white/50 hover:bg-white/[.05] hover:text-white',
+      'text-slate-600 hover:bg-slate-100 hover:text-slate-900',
 
-    /* Rose — destructive actions */
     danger:
-      'border border-rose-300/30 bg-rose-300/[.10] text-rose-200 backdrop-blur-xl hover:-translate-y-0.5 hover:border-rose-300/50 hover:bg-rose-300/[.18] hover:text-rose-100',
+      'bg-rose-600 text-white shadow-lg shadow-rose-600/20 hover:bg-rose-500',
 
-    /* Cyan outline — for less prominent primary actions */
     outline:
-      'border border-cyan-300/30 bg-cyan-300/[.05] text-cyan-100 backdrop-blur-xl hover:-translate-y-0.5 hover:border-cyan-300/50 hover:bg-cyan-300/[.12]',
+      'border border-indigo-300 bg-indigo-50 text-indigo-700 hover:bg-indigo-100',
 
-    /* Violet — for "edit" / management actions */
     violet:
-      'border border-violet-300/30 bg-violet-300/[.10] text-violet-100 backdrop-blur-xl hover:-translate-y-0.5 hover:border-violet-300/50 hover:bg-violet-300/[.18]',
+      'border border-violet-300 bg-violet-50 text-violet-700 hover:bg-violet-100',
   };
 
   const sizes: Record<ButtonSize, string> = {
-    sm: 'h-9 px-4 text-[9px]',
-    md: 'h-11 px-5 text-[10px]',
-    lg: 'h-12 px-7 text-[11px]',
+    sm: 'h-9 px-4 text-sm',
+    md: 'h-11 px-5 text-sm',
+    lg: 'h-12 px-7 text-base',
   };
-
-  const showShimmer =
-    variant === 'primary' ||
-    variant === 'danger' ||
-    variant === 'outline' ||
-    variant === 'violet';
 
   return (
     <button
-      disabled={disabled || loading}
-      className={`${base} ${variants[variant]} ${sizes[size]} ${className}`}
       {...props}
+      type={type}
+      disabled={disabled || loading}
+      aria-busy={loading || undefined}
+      className={`${base} ${variants[variant]} ${sizes[size]} ${className}`}
     >
-      <span className="relative z-10 inline-flex items-center gap-2">
-        {loading && (
-          <span
-            aria-hidden
-            className="h-3 w-3 animate-spin rounded-full border-2 border-current/30 border-t-current"
-          />
-        )}
-
-        <span>{children}</span>
-
-        {withArrow && !loading && (
-          <span className="transition-transform duration-300 group-hover:translate-x-1">
-            →
-          </span>
-        )}
-      </span>
-
-      {showShimmer && !loading && (
+      {loading && (
         <span
-          aria-hidden
-          className="absolute inset-y-0 left-0 w-1/2 -translate-x-[130%] skew-x-[-20deg] bg-white/60 blur-md group-hover:animate-[shimmerSweep_.7s_ease-out]"
+          aria-hidden="true"
+          className="h-4 w-4 shrink-0 animate-spin rounded-full border-2 border-current/30 border-t-current motion-reduce:animate-none"
         />
+      )}
+
+      <span>{children}</span>
+
+      {withArrow && !loading && (
+        <span
+          aria-hidden="true"
+          className="transition-transform duration-200 group-hover:translate-x-0.5 motion-reduce:transition-none"
+        >
+          →
+        </span>
       )}
     </button>
   );

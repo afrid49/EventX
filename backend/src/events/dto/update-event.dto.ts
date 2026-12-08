@@ -1,11 +1,19 @@
+
 import {
   IsDateString,
+  IsEnum,
+  IsInt,
   IsNotEmpty,
   IsOptional,
   IsString,
+  IsTimeZone,
+  Max,
   MaxLength,
+  Min,
   MinLength,
 } from 'class-validator';
+
+import { EventVisibility } from '../../generated/prisma/enums.js';
 
 export class UpdateEventDto {
   @IsOptional()
@@ -39,4 +47,19 @@ export class UpdateEventDto {
   @IsOptional()
   @IsDateString()
   endDate?: string;
+
+  @IsOptional()
+  @IsString()
+  @IsTimeZone()
+  timezone?: string;
+
+  @IsOptional()
+  @IsEnum(EventVisibility)
+  visibility?: EventVisibility;
+
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  @Max(1000000)
+  capacity?: number;
 }

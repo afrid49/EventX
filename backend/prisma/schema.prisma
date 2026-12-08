@@ -7,6 +7,10 @@ datasource db {
   provider = "postgresql"
 }
 
+// ============================================================
+// ENUMS
+// ============================================================
+
 enum UserRole {
   SUPER_ADMIN
   PARTICIPANT
@@ -28,46 +32,197 @@ enum EventStatus {
   CANCELLED
 }
 
+enum EventVisibility {
+  PUBLIC
+  UNLISTED
+  PRIVATE
+}
+
 enum RegistrationStatus {
   REGISTERED
   ATTENDED
   CANCELLED
 }
 
+enum InviteStatus {
+  PENDING
+  ACCEPTED
+  DECLINED
+  EXPIRED
+  REVOKED
+}
+
+enum NotificationType {
+  EVENT_PUBLISHED
+  EVENT_CANCELLED
+  EVENT_UPDATED
+  EVENT_REMINDER
+  REGISTRATION_CONFIRMED
+  REGISTRATION_CANCELLED
+  CHECK_IN_CONFIRMED
+  FEEDBACK_REQUESTED
+  CERTIFICATE_ISSUED
+  ORGANIZATION_INVITE
+  ROLE_CHANGED
+  OWNERSHIP_TRANSFERRED
+  SYSTEM
+}
+
+enum EmailStatus {
+  PENDING
+  PROCESSING
+  SENT
+  FAILED
+}
+
+enum Plan {
+  FREE
+  PRO
+  ENTERPRISE
+}
+
+// ============================================================
+// USER
+// ============================================================
+
 model User {
-  id        Int      @id @default(autoincrement())
-  name      String
-  email     String   @unique
-  password  String
-  role      UserRole @default(PARTICIPANT)
-  avatar    String?
+  id       Int      @id @default(autoincrement())
+  name     String
+  email    String   @unique
+  password String
+  role     UserRole @default(PARTICIPANT)
+  avatar   String?
+
+  // Email verification
+  emailVerified              Boolean   @default(false)
+  emailVerifiedAt            DateTime?
+  emailVerificationToken     String?   @unique
+  emailVerificationExpiresAt DateTime?
+
+  // Password reset
+  passwordResetToken     String?   @unique
+  passwordResetExpiresAt DateTime?
+
+  // Profile metadata
+  timezone String? @default("UTC")
+  locale   String? @default("en")
+
+  // Session / security
+  lastLoginAt      DateTime?
+  lastLoginIp      String?
+  failedLoginCount Int       @default(0)
+  lockedUntil      DateTime?
+
+  // Soft delete
+  deletedAt DateTime?
+  deletedBy Int?
+
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
+  // Relations
   memberships     OrganizationMember[]
   organizedEvents Event[]              @relation("EventOrganizer")
   registrations   Registration[]
   certificates    Certificate[]
   feedbacks       Feedback[]
+  sessions        Session[]
+  notifications   Notification[]
+  auditLogs       AuditLog[]           @relation("AuditActor")
+  invitesSent     OrganizationInvite[] @relation("InviteInvitedBy")
 
   @@index([role])
   @@index([email])
+  @@index([emailVerified])
+  @@index([deletedAt])
+  @@index([createdAt])
 }
+
+// ============================================================
+// SESSION
+// ============================================================
+
+model Session {
+  id         String    @id @default(cuid())
+  userId     Int
+  userAgent  String?
+  ipAddress  String?
+  expiresAt  DateTime
+  createdAt  DateTime  @default(now())
+  lastUsedAt DateTime?
+  revokedAt  DateTime?
+
+  user          User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  refreshTokens RefreshToken[]
+
+  @@index([userId])
+  @@index([expiresAt])
+  @@index([revokedAt])
+  @@index([createdAt])
+}
+
+// ============================================================
+// REFRESH TOKEN
+// ============================================================
+
+model RefreshToken {
+  id                  String    @id @default(cuid())
+  sessionId           String
+  tokenHash           String    @unique @db.Char(64)
+  replacedByTokenHash String?   @db.Char(64)
+  expiresAt           DateTime
+  createdAt           DateTime  @default(now())
+  usedAt              DateTime?
+  revokedAt           DateTime?
+
+  session Session @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+
+  @@index([sessionId])
+  @@index([expiresAt])
+  @@index([usedAt])
+  @@index([revokedAt])
+}
+
+// ============================================================
+// ORGANIZATION
+// ============================================================
 
 model Organization {
-  id          Int      @id @default(autoincrement())
-  name        String
-  slug        String   @unique
-  description String?
-  logo        String?
-  createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
+  id            Int     @id @default(autoincrement())
+  name          String
+  slug          String  @unique
+  description   String?
+  logo          String?
+  logoPublicId  String?
 
-  members OrganizationMember[]
-  events  Event[]
+  // Billing / plan
+  plan             Plan      @default(FREE)
+  planExpiresAt    DateTime?
+  seats            Int       @default(10)
+  stripeCustomerId String?   @unique
+
+  // Soft delete
+  deletedAt DateTime?
+  deletedBy Int?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  // Relations
+  members   OrganizationMember[]
+  events    Event[]
+  invites   OrganizationInvite[]
+  auditLogs AuditLog[]
 
   @@index([name])
+  @@index([slug])
+  @@index([plan])
+  @@index([deletedAt])
 }
+
+// ============================================================
+// ORGANIZATION MEMBER
+// ============================================================
 
 model OrganizationMember {
   id             Int              @id @default(autoincrement())
@@ -76,6 +231,10 @@ model OrganizationMember {
   userId         Int
   organizationId Int
 
+  // Provenance
+  invitedByUserId  Int?
+  approvedByUserId Int?
+
   user         User         @relation(fields: [userId], references: [id], onDelete: Cascade)
   organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
 
@@ -83,19 +242,69 @@ model OrganizationMember {
   @@index([userId])
   @@index([organizationId])
   @@index([role])
+  @@index([joinedAt])
 }
 
+// ============================================================
+// ORGANIZATION INVITE
+// ============================================================
+
+model OrganizationInvite {
+  id              Int              @id @default(autoincrement())
+  email           String
+  role            OrganizationRole @default(PARTICIPANT)
+  token           String           @unique
+  status          InviteStatus     @default(PENDING)
+  organizationId  Int
+  invitedByUserId Int
+  expiresAt       DateTime
+  acceptedAt      DateTime?
+  declinedAt      DateTime?
+  createdAt       DateTime         @default(now())
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  invitedBy    User         @relation("InviteInvitedBy", fields: [invitedByUserId], references: [id], onDelete: Cascade)
+
+  @@unique([organizationId, email])
+  @@index([email])
+  @@index([token])
+  @@index([status])
+  @@index([organizationId])
+  @@index([expiresAt])
+}
+
+// ============================================================
+// EVENT
+// ============================================================
+
+
 model Event {
-  id          Int         @id @default(autoincrement())
+  id          Int             @id @default(autoincrement())
   title       String
   description String
   location    String?
   image       String?
-  startDate   DateTime
-  endDate     DateTime
-  status      EventStatus @default(DRAFT)
-  createdAt   DateTime    @default(now())
-  updatedAt   DateTime    @updatedAt
+  imagePublicId String?
+
+   startDate DateTime
+  endDate   DateTime
+  timezone  String   @default("UTC") @db.VarChar(64)
+
+  status     EventStatus     @default(DRAFT)
+  visibility EventVisibility @default(PUBLIC)
+  capacity   Int?
+
+  // Cancellation tracking
+  cancelledAt        DateTime?
+  cancelledByUserId  Int?
+  cancellationReason String?
+
+  // Soft delete
+  deletedAt DateTime?
+  deletedBy Int?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
 
   organizationId Int
   organizerId    Int
@@ -106,19 +315,38 @@ model Event {
   registrations Registration[]
   certificates  Certificate[]
   feedbacks     Feedback[]
+  auditLogs     AuditLog[]
 
   @@index([organizationId])
   @@index([organizerId])
   @@index([status])
+  @@index([visibility])
   @@index([startDate])
+  @@index([endDate])
   @@index([organizationId, status])
+  @@index([organizerId, status])
+  @@index([visibility, status, startDate])
+  @@index([deletedAt])
+  @@index([createdAt])
 }
+
+// ============================================================
+// REGISTRATION
+// ============================================================
+
 
 model Registration {
   id           Int                @id @default(autoincrement())
   status       RegistrationStatus @default(REGISTERED)
   registeredAt DateTime           @default(now())
   checkInToken String             @unique @default(cuid())
+  attendedAt   DateTime?
+
+  cancelledAt        DateTime?
+  cancelledByUserId  Int?
+  cancellationReason String?
+
+  deletedAt DateTime?
 
   userId  Int
   eventId Int
@@ -131,13 +359,24 @@ model Registration {
   @@index([userId])
   @@index([status])
   @@index([eventId, status])
+  @@index([userId, status])
+  @@index([eventId, deletedAt])
+  @@index([userId, deletedAt])
+  @@index([registeredAt])
+  @@index([attendedAt])
 }
+
+
+// ============================================================
+// FEEDBACK
+// ============================================================
 
 model Feedback {
   id        Int      @id @default(autoincrement())
   rating    Int
   comment   String?
   createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
 
   userId  Int
   eventId Int
@@ -148,7 +387,13 @@ model Feedback {
   @@unique([userId, eventId])
   @@index([eventId])
   @@index([userId])
+  @@index([eventId, createdAt])
+  @@index([rating])
 }
+
+// ============================================================
+// CERTIFICATE
+// ============================================================
 
 model Certificate {
   id            Int      @id @default(autoincrement())
@@ -156,6 +401,11 @@ model Certificate {
   issuedAt      DateTime @default(now())
   pdfUrl        String?
 
+  // Revocation
+  revokedAt        DateTime?
+  revokedByUserId  Int?
+  revocationReason String?
+
   userId  Int
   eventId Int
 
@@ -165,4 +415,95 @@ model Certificate {
   @@unique([userId, eventId])
   @@index([userId])
   @@index([eventId])
+  @@index([issuedAt])
+  @@index([certificateNo])
+}
+
+// ============================================================
+// NOTIFICATION
+// ============================================================
+
+model Notification {
+  id        Int              @id @default(autoincrement())
+  userId    Int
+  type      NotificationType
+  title     String
+  body      String?
+  data      Json?
+  readAt    DateTime?
+  createdAt DateTime         @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, readAt])
+  @@index([userId, createdAt])
+  @@index([createdAt])
+}
+
+// ============================================================
+// AUDIT LOG
+// ============================================================
+
+model AuditLog {
+  id             Int      @id @default(autoincrement())
+  actorUserId    Int?
+  action         String
+  targetType     String?
+  targetId       Int?
+  organizationId Int?
+  eventId        Int?
+  metadata       Json?
+  ipAddress      String?
+  userAgent      String?
+  createdAt      DateTime @default(now())
+
+  actor        User?         @relation("AuditActor", fields: [actorUserId], references: [id], onDelete: SetNull)
+  organization Organization? @relation(fields: [organizationId], references: [id], onDelete: SetNull)
+  event        Event?        @relation(fields: [eventId], references: [id], onDelete: SetNull)
+
+  @@index([actorUserId])
+  @@index([organizationId])
+  @@index([eventId])
+  @@index([targetType, targetId])
+  @@index([action])
+  @@index([createdAt])
+}
+
+// ============================================================
+// EMAIL OUTBOX
+// ============================================================
+
+model EmailOutbox {
+  id             Int         @id @default(autoincrement())
+  to             String
+  subject        String
+  template       String
+  data           Json
+  status         EmailStatus @default(PENDING)
+  attempts       Int         @default(0)
+  lastError      String?
+  sentAt         DateTime?
+  lockedAt       DateTime?
+  lockToken      String?     @unique
+  nextAttemptAt  DateTime    @default(now())
+  createdAt      DateTime    @default(now())
+  updatedAt      DateTime    @updatedAt
+
+  @@index([status, nextAttemptAt, createdAt])
+  @@index([lockedAt])
+  @@index([to])
+  @@index([createdAt])
+  @@index([sentAt])
+}
+
+// ============================================================
+// RATE LIMIT ENTRY
+// ============================================================
+
+model RateLimitEntry {
+  key       String   @id
+  count     Int      @default(0)
+  expiresAt DateTime
+
+  @@index([expiresAt])
 }

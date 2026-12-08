@@ -60,9 +60,10 @@ export class CertificatesService {
     userRole: UserRole,
   ) {
     const registration =
-      await this.prisma.registration.findUnique({
+      await this.prisma.registration.findFirst({
         where: {
           id: registrationId,
+          deletedAt: null,
         },
         include: {
           user: {
@@ -83,15 +84,14 @@ export class CertificatesService {
               organizerId: true,
               organizationId: true,
               status: true,
+              deletedAt: true,
             },
           },
         },
       });
 
-    if (!registration) {
-      throw new NotFoundException(
-        'Registration not found',
-      );
+    if (!registration || registration.event.deletedAt) {
+      throw new NotFoundException('Registration not found');
     }
 
     await this.authorization.requireEventManagement(
@@ -101,8 +101,7 @@ export class CertificatesService {
     );
 
     if (
-      registration.event.status ===
-      EventStatus.CANCELLED
+      registration.event.status === EventStatus.CANCELLED
     ) {
       throw new ForbiddenException(
         'Certificates cannot be generated for a cancelled event',
@@ -110,8 +109,7 @@ export class CertificatesService {
     }
 
     if (
-      registration.status !==
-      RegistrationStatus.ATTENDED
+      registration.status !== RegistrationStatus.ATTENDED
     ) {
       throw new ForbiddenException(
         'Certificate can only be generated for participants who attended the event',
@@ -140,14 +138,13 @@ export class CertificatesService {
     let certificate;
 
     try {
-      certificate =
-        await this.prisma.certificate.create({
-          data: {
-            certificateNo,
-            userId: registration.user.id,
-            eventId: registration.event.id,
-          },
-        });
+      certificate = await this.prisma.certificate.create({
+        data: {
+          certificateNo,
+          userId: registration.user.id,
+          eventId: registration.event.id,
+        },
+      });
     } catch (error) {
       if (
         error instanceof
@@ -158,18 +155,13 @@ export class CertificatesService {
           'Certificate has already been generated for this participant',
         );
       }
-
       throw error;
     }
 
     return {
-      message:
-        'Certificate generated successfully',
-
+      message: 'Certificate generated successfully',
       certificate,
-
       participant: registration.user,
-
       event: registration.event,
     };
   }
@@ -180,19 +172,14 @@ export class CertificatesService {
 
   private async generateCertificateNumber(): Promise<string> {
     while (true) {
-      const randomPart = randomInt(
-        100000,
-        1000000,
-      );
+      const randomPart = randomInt(100000, 1000000);
 
       const certificateNo =
         `EVX-${new Date().getFullYear()}-${randomPart}`;
 
       const existing =
         await this.prisma.certificate.findUnique({
-          where: {
-            certificateNo,
-          },
+          where: { certificateNo },
         });
 
       if (!existing) {
@@ -205,12 +192,11 @@ export class CertificatesService {
   // GET PARTICIPANT CERTIFICATES
   // ============================================
 
-  async getMyCertificates(
-    userId: number,
-  ) {
+  async getMyCertificates(userId: number) {
     return this.prisma.certificate.findMany({
       where: {
         userId,
+        event: { deletedAt: null },
       },
       include: {
         event: {
@@ -225,9 +211,7 @@ export class CertificatesService {
           },
         },
       },
-      orderBy: {
-        issuedAt: 'desc',
-      },
+      orderBy: { issuedAt: 'desc' },
     });
   }
 
@@ -242,9 +226,7 @@ export class CertificatesService {
   ) {
     const certificate =
       await this.prisma.certificate.findUnique({
-        where: {
-          id: certificateId,
-        },
+        where: { id: certificateId },
         include: {
           user: {
             select: {
@@ -263,19 +245,17 @@ export class CertificatesService {
               endDate: true,
               organizerId: true,
               organizationId: true,
+              deletedAt: true,
             },
           },
         },
       });
 
-    if (!certificate) {
-      throw new NotFoundException(
-        'Certificate not found',
-      );
+    if (!certificate || certificate.event.deletedAt) {
+      throw new NotFoundException('Certificate not found');
     }
 
-    const isOwner =
-      certificate.userId === userId;
+    const isOwner = certificate.userId === userId;
 
     if (isOwner) {
       return certificate;
@@ -308,17 +288,15 @@ export class CertificatesService {
     return this.prisma.certificate.findMany({
       where: {
         eventId,
+        event: { deletedAt: null },
       },
-      orderBy: {
-        issuedAt: 'desc',
-      },
+      orderBy: { issuedAt: 'desc' },
       select: {
         id: true,
         certificateNo: true,
         issuedAt: true,
         userId: true,
         eventId: true,
-
         user: {
           select: {
             id: true,
@@ -339,41 +317,33 @@ export class CertificatesService {
     userId: number,
     userRole: UserRole,
   ) {
-    const certificate =
-      await this.getCertificate(
-        certificateId,
-        userId,
-        userRole,
-      );
+    const certificate = await this.getCertificate(
+      certificateId,
+      userId,
+      userRole,
+    );
 
-    const pdfDoc =
-      await PDFDocument.create();
+    const pdfDoc = await PDFDocument.create();
 
-    const page =
-      pdfDoc.addPage([842, 595]);
+    const page = pdfDoc.addPage([842, 595]);
 
-    const { width, height } =
-      page.getSize();
+    const { width, height } = page.getSize();
 
-    const boldFont =
-      await pdfDoc.embedFont(
-        StandardFonts.TimesRomanBold,
-      );
+    const boldFont = await pdfDoc.embedFont(
+      StandardFonts.TimesRomanBold,
+    );
 
-    const regularFont =
-      await pdfDoc.embedFont(
-        StandardFonts.TimesRoman,
-      );
+    const regularFont = await pdfDoc.embedFont(
+      StandardFonts.TimesRoman,
+    );
 
-    const italicFont =
-      await pdfDoc.embedFont(
-        StandardFonts.TimesRomanItalic,
-      );
+    const italicFont = await pdfDoc.embedFont(
+      StandardFonts.TimesRomanItalic,
+    );
 
-    const boldItalicFont =
-      await pdfDoc.embedFont(
-        StandardFonts.TimesRomanBoldItalic,
-      );
+    const boldItalicFont = await pdfDoc.embedFont(
+      StandardFonts.TimesRomanBoldItalic,
+    );
 
     page.drawRectangle({
       x: 0,
@@ -383,17 +353,9 @@ export class CertificatesService {
       color: CREAM,
     });
 
-    this.drawDiamondPattern(
-      page,
-      width,
-      height,
-    );
+    this.drawDiamondPattern(page, width, height);
 
-    this.drawCornerDecorations(
-      page,
-      width,
-      height,
-    );
+    this.drawCornerDecorations(page, width, height);
 
     page.drawRectangle({
       x: 30,
@@ -415,12 +377,7 @@ export class CertificatesService {
       borderOpacity: 0.55,
     });
 
-    this.drawHeader(
-      page,
-      width,
-      boldFont,
-      regularFont,
-    );
+    this.drawHeader(page, width, boldFont, regularFont);
 
     this.drawBody(
       page,
@@ -473,16 +430,10 @@ export class CertificatesService {
     color: RGB,
     opacity = 1,
   ) {
-    const w =
-      font.widthOfTextAtSize(
-        text,
-        size,
-      );
+    const w = font.widthOfTextAtSize(text, size);
 
     page.drawText(text, {
-      x:
-        (page.getWidth() - w) /
-        2,
+      x: (page.getWidth() - w) / 2,
       y,
       size,
       font,
@@ -509,18 +460,12 @@ export class CertificatesService {
 
     for (const ch of text) {
       totalWidth +=
-        font.widthOfTextAtSize(
-          ch,
-          size,
-        ) + spacing;
+        font.widthOfTextAtSize(ch, size) + spacing;
     }
 
     totalWidth -= spacing;
 
-    let x =
-      (page.getWidth() -
-        totalWidth) /
-      2;
+    let x = (page.getWidth() - totalWidth) / 2;
 
     for (const ch of text) {
       page.drawText(ch, {
@@ -532,11 +477,7 @@ export class CertificatesService {
         opacity,
       });
 
-      x +=
-        font.widthOfTextAtSize(
-          ch,
-          size,
-        ) + spacing;
+      x += font.widthOfTextAtSize(ch, size) + spacing;
     }
   }
 
@@ -550,37 +491,26 @@ export class CertificatesService {
     font: PDFFont,
     size: number,
   ): string[] {
-    const words =
-      text.split(/\s+/);
+    const words = text.split(/\s+/);
 
     const lines: string[] = [];
 
     let current = '';
 
     for (const word of words) {
-      const test = current
-        ? `${current} ${word}`
-        : word;
+      const test = current ? `${current} ${word}` : word;
 
       if (
-        font.widthOfTextAtSize(
-          test,
-          size,
-        ) <= maxWidth
+        font.widthOfTextAtSize(test, size) <= maxWidth
       ) {
         current = test;
       } else {
-        if (current) {
-          lines.push(current);
-        }
-
+        if (current) lines.push(current);
         current = word;
       }
     }
 
-    if (current) {
-      lines.push(current);
-    }
+    if (current) lines.push(current);
 
     return lines;
   }
@@ -618,15 +548,12 @@ export class CertificatesService {
       }
     }
 
-    page.drawSvgPath(
-      parts.join(' '),
-      {
-        x: 0,
-        y: height,
-        color: NAVY,
-        opacity: 0.045,
-      },
-    );
+    page.drawSvgPath(parts.join(' '), {
+      x: 0,
+      y: height,
+      color: NAVY,
+      opacity: 0.045,
+    });
   }
 
   // ============================================
@@ -638,95 +565,65 @@ export class CertificatesService {
     width: number,
     height: number,
   ) {
-    page.drawSvgPath(
-      'M 0 0 L 285 0 L 0 215 Z',
-      {
-        x: 0,
-        y: height,
-        color: GOLD,
-      },
-    );
+    page.drawSvgPath('M 0 0 L 285 0 L 0 215 Z', {
+      x: 0,
+      y: height,
+      color: GOLD,
+    });
 
-    page.drawSvgPath(
-      'M 0 0 L 215 0 L 0 165 Z',
-      {
-        x: 0,
-        y: height,
-        color: NAVY,
-      },
-    );
+    page.drawSvgPath('M 0 0 L 215 0 L 0 165 Z', {
+      x: 0,
+      y: height,
+      color: NAVY,
+    });
 
-    page.drawSvgPath(
-      'M 72 32 L 112 32 L 72 68 Z',
-      {
-        x: 0,
-        y: height,
-        color: GOLD_BRIGHT,
-      },
-    );
+    page.drawSvgPath('M 72 32 L 112 32 L 72 68 Z', {
+      x: 0,
+      y: height,
+      color: GOLD_BRIGHT,
+    });
 
-    page.drawSvgPath(
-      'M 0 0 L -285 0 L 0 -215 Z',
-      {
-        x: width,
-        y: 0,
-        color: GOLD,
-      },
-    );
+    page.drawSvgPath('M 0 0 L -285 0 L 0 -215 Z', {
+      x: width,
+      y: 0,
+      color: GOLD,
+    });
 
-    page.drawSvgPath(
-      'M 0 0 L -215 0 L 0 -165 Z',
-      {
-        x: width,
-        y: 0,
-        color: NAVY,
-      },
-    );
+    page.drawSvgPath('M 0 0 L -215 0 L 0 -165 Z', {
+      x: width,
+      y: 0,
+      color: NAVY,
+    });
 
-    page.drawSvgPath(
-      'M -72 -32 L -112 -32 L -72 -68 Z',
-      {
-        x: width,
-        y: 0,
-        color: GOLD_BRIGHT,
-      },
-    );
+    page.drawSvgPath('M -72 -32 L -112 -32 L -72 -68 Z', {
+      x: width,
+      y: 0,
+      color: GOLD_BRIGHT,
+    });
 
-    page.drawSvgPath(
-      'M 0 285 L 38 315 L 0 345 Z',
-      {
-        x: 0,
-        y: height,
-        color: NAVY,
-      },
-    );
+    page.drawSvgPath('M 0 285 L 38 315 L 0 345 Z', {
+      x: 0,
+      y: height,
+      color: NAVY,
+    });
 
-    page.drawSvgPath(
-      'M 0 245 L -32 275 L 0 305 Z',
-      {
-        x: width,
-        y: height,
-        color: NAVY,
-      },
-    );
+    page.drawSvgPath('M 0 245 L -32 275 L 0 305 Z', {
+      x: width,
+      y: height,
+      color: NAVY,
+    });
 
-    page.drawSvgPath(
-      'M 38 513 L 88 513 L 38 463 Z',
-      {
-        x: 0,
-        y: height,
-        color: GOLD_LIGHT,
-      },
-    );
+    page.drawSvgPath('M 38 513 L 88 513 L 38 463 Z', {
+      x: 0,
+      y: height,
+      color: GOLD_LIGHT,
+    });
 
-    page.drawSvgPath(
-      'M -38 82 L -88 82 L -38 132 Z',
-      {
-        x: width,
-        y: height,
-        color: GOLD_LIGHT,
-      },
-    );
+    page.drawSvgPath('M -38 82 L -88 82 L -38 132 Z', {
+      x: width,
+      y: height,
+      color: GOLD_LIGHT,
+    });
   }
 
   // ============================================
@@ -764,15 +661,11 @@ export class CertificatesService {
 
     page.drawLine({
       start: {
-        x:
-          width / 2 -
-          ruleW / 2,
+        x: width / 2 - ruleW / 2,
         y: ruleY,
       },
       end: {
-        x:
-          width / 2 +
-          ruleW / 2,
+        x: width / 2 + ruleW / 2,
         y: ruleY,
       },
       thickness: 1,
@@ -812,20 +705,16 @@ export class CertificatesService {
     );
 
     const name =
-      certificate.user?.name ||
-      'Participant';
+      certificate.user?.name || 'Participant';
 
     let nameSize = 48;
 
-    const maxNameWidth =
-      width - 240;
+    const maxNameWidth = width - 240;
 
     while (
       nameSize > 24 &&
-      italicFont.widthOfTextAtSize(
-        name,
-        nameSize,
-      ) > maxNameWidth
+      italicFont.widthOfTextAtSize(name, nameSize) >
+        maxNameWidth
     ) {
       nameSize -= 2;
     }
@@ -844,15 +733,11 @@ export class CertificatesService {
 
     page.drawLine({
       start: {
-        x:
-          width / 2 -
-          nameRuleW / 2,
+        x: width / 2 - nameRuleW / 2,
         y: nameRuleY,
       },
       end: {
-        x:
-          width / 2 +
-          nameRuleW / 2,
+        x: width / 2 + nameRuleW / 2,
         y: nameRuleY,
       },
       thickness: 0.8,
@@ -860,30 +745,24 @@ export class CertificatesService {
       opacity: 0.75,
     });
 
-    const prefix =
-      'For being participant of ';
+    const prefix = 'For being participant of ';
 
     const eventTitle =
-      certificate.event?.title ||
-      'Event';
+      certificate.event?.title || 'Event';
 
-    const prefixW =
-      boldFont.widthOfTextAtSize(
-        prefix,
-        14,
-      );
+    const prefixW = boldFont.widthOfTextAtSize(
+      prefix,
+      14,
+    );
 
-    const eventW =
-      boldItalicFont.widthOfTextAtSize(
-        eventTitle,
-        14,
-      );
+    const eventW = boldItalicFont.widthOfTextAtSize(
+      eventTitle,
+      14,
+    );
 
-    const totalW =
-      prefixW + eventW;
+    const totalW = prefixW + eventW;
 
-    const startX =
-      (width - totalW) / 2;
+    const startX = (width - totalW) / 2;
 
     page.drawText(prefix, {
       x: startX,
@@ -894,29 +773,23 @@ export class CertificatesService {
     });
 
     page.drawText(eventTitle, {
-      x:
-        startX + prefixW,
+      x: startX + prefixW,
       y: 300,
       size: 14,
       font: boldItalicFont,
       color: NAVY_DARK,
     });
 
-    const eventDate =
-      new Date(
-        certificate.event.startDate,
-      ).toLocaleDateString(
-        'en-US',
-        {
-          day: '2-digit',
-          month: 'long',
-          year: 'numeric',
-        },
-      );
+    const eventDate = new Date(
+      certificate.event.startDate,
+    ).toLocaleDateString('en-US', {
+      day: '2-digit',
+      month: 'long',
+      year: 'numeric',
+    });
 
     const location =
-      certificate.event.location ||
-      'the designated venue';
+      certificate.event.location || 'the designated venue';
 
     const description =
       `Held on ${eventDate} at ${location}, this event brought ` +
@@ -924,16 +797,14 @@ export class CertificatesService {
       `collaboration and engagement. Your presence and contribution ` +
       `made it a success.`;
 
-    const descWidth =
-      width - 320;
+    const descWidth = width - 320;
 
-    const lines =
-      this.wrapText(
-        description,
-        descWidth,
-        regularFont,
-        10,
-      );
+    const lines = this.wrapText(
+      description,
+      descWidth,
+      regularFont,
+      10,
+    );
 
     let descY = 265;
 
@@ -995,26 +866,21 @@ export class CertificatesService {
       },
     );
 
-    const starburst =
-      this.buildStarburstPath(
-        outerR,
-        innerR,
-        32,
-        cx,
-        cy,
-      );
-
-    page.drawSvgPath(
-      starburst,
-      {
-        x: 0,
-        y: height,
-        color: GOLD,
-      },
+    const starburst = this.buildStarburstPath(
+      outerR,
+      innerR,
+      32,
+      cx,
+      cy,
     );
 
-    const pdfCy =
-      height - cy;
+    page.drawSvgPath(starburst, {
+      x: 0,
+      y: height,
+      color: GOLD,
+    });
+
+    const pdfCy = height - cy;
 
     page.drawCircle({
       x: cx,
@@ -1050,16 +916,13 @@ export class CertificatesService {
 
     const eventX = 'EventX';
 
-    const eventXW =
-      boldItalicFont.widthOfTextAtSize(
-        eventX,
-        15,
-      );
+    const eventXW = boldItalicFont.widthOfTextAtSize(
+      eventX,
+      15,
+    );
 
     page.drawText(eventX, {
-      x:
-        cx -
-        eventXW / 2,
+      x: cx - eventXW / 2,
       y: pdfCy - 5,
       size: 15,
       font: boldItalicFont,
@@ -1069,16 +932,13 @@ export class CertificatesService {
 
     const award = 'AWARD';
 
-    const awardW =
-      regularFont.widthOfTextAtSize(
-        award,
-        6,
-      );
+    const awardW = regularFont.widthOfTextAtSize(
+      award,
+      6,
+    );
 
     page.drawText(award, {
-      x:
-        cx -
-        awardW / 2,
+      x: cx - awardW / 2,
       y: pdfCy + 12,
       size: 6,
       font: regularFont,
@@ -1108,35 +968,18 @@ export class CertificatesService {
     cx: number,
     cy: number,
   ): string {
-    const total =
-      points * 2;
+    const total = points * 2;
 
     const parts: string[] = [];
 
-    for (
-      let i = 0;
-      i < total;
-      i++
-    ) {
-      const r =
-        i % 2 === 0
-          ? outerR
-          : innerR;
+    for (let i = 0; i < total; i++) {
+      const r = i % 2 === 0 ? outerR : innerR;
 
       const angle =
-        (Math.PI * 2 * i) /
-          total -
-        Math.PI / 2;
+        (Math.PI * 2 * i) / total - Math.PI / 2;
 
-      const x =
-        cx +
-        r *
-          Math.cos(angle);
-
-      const y =
-        cy +
-        r *
-          Math.sin(angle);
+      const x = cx + r * Math.cos(angle);
+      const y = cy + r * Math.sin(angle);
 
       parts.push(
         `${i === 0 ? 'M' : 'L'} ` +
@@ -1163,38 +1006,24 @@ export class CertificatesService {
     anchorY: number,
     color: RGB,
   ) {
-    const spacing =
-      size * 3.2;
+    const spacing = size * 3.2;
 
-    const totalW =
-      (count - 1) *
-      spacing;
+    const totalW = (count - 1) * spacing;
 
-    const startX =
-      cx -
-      totalW / 2;
+    const startX = cx - totalW / 2;
 
-    for (
-      let i = 0;
-      i < count;
-      i++
-    ) {
-      const path =
-        this.buildStarPath(
-          startX +
-            i * spacing,
-          svgY,
-          size,
-        );
-
-      page.drawSvgPath(
-        path,
-        {
-          x: 0,
-          y: anchorY,
-          color,
-        },
+    for (let i = 0; i < count; i++) {
+      const path = this.buildStarPath(
+        startX + i * spacing,
+        svgY,
+        size,
       );
+
+      page.drawSvgPath(path, {
+        x: 0,
+        y: anchorY,
+        color,
+      });
     }
   }
 
@@ -1207,40 +1036,22 @@ export class CertificatesService {
     cy: number,
     r: number,
   ): string {
-    const innerR =
-      r * 0.42;
+    const innerR = r * 0.42;
 
     const points = 5;
 
-    const total =
-      points * 2;
+    const total = points * 2;
 
     const parts: string[] = [];
 
-    for (
-      let i = 0;
-      i < total;
-      i++
-    ) {
-      const radius =
-        i % 2 === 0
-          ? r
-          : innerR;
+    for (let i = 0; i < total; i++) {
+      const radius = i % 2 === 0 ? r : innerR;
 
       const angle =
-        (Math.PI * 2 * i) /
-          total -
-        Math.PI / 2;
+        (Math.PI * 2 * i) / total - Math.PI / 2;
 
-      const x =
-        cx +
-        radius *
-          Math.cos(angle);
-
-      const y =
-        cy +
-        radius *
-          Math.sin(angle);
+      const x = cx + radius * Math.cos(angle);
+      const y = cy + radius * Math.sin(angle);
 
       parts.push(
         `${i === 0 ? 'M' : 'L'} ` +
@@ -1273,15 +1084,11 @@ export class CertificatesService {
 
     page.drawLine({
       start: {
-        x:
-          leftCx -
-          lineW / 2,
+        x: leftCx - lineW / 2,
         y: rowY,
       },
       end: {
-        x:
-          leftCx +
-          lineW / 2,
+        x: leftCx + lineW / 2,
         y: rowY,
       },
       thickness: 0.7,
@@ -1313,18 +1120,15 @@ export class CertificatesService {
     );
 
     const location =
-      certificate.event.location ||
-      'Location';
+      certificate.event.location || 'Location';
 
-    const locW =
-      boldItalicFont.widthOfTextAtSize(
-        location,
-        10,
-      );
+    const locW = boldItalicFont.widthOfTextAtSize(
+      location,
+      10,
+    );
 
     page.drawText(location, {
-      x:
-        (width - locW) / 2,
+      x: (width - locW) / 2,
       y: rowY - 4,
       size: 10,
       font: boldItalicFont,
@@ -1332,17 +1136,13 @@ export class CertificatesService {
       opacity: 0.9,
     });
 
-    const issuedDate =
-      new Date(
-        certificate.issuedAt,
-      ).toLocaleDateString(
-        'en-US',
-        {
-          day: '2-digit',
-          month: 'long',
-          year: 'numeric',
-        },
-      );
+    const issuedDate = new Date(
+      certificate.issuedAt,
+    ).toLocaleDateString('en-US', {
+      day: '2-digit',
+      month: 'long',
+      year: 'numeric',
+    });
 
     this.centerText(
       page,
@@ -1353,20 +1153,15 @@ export class CertificatesService {
       TEXT_MUTED,
     );
 
-    const rightCx =
-      width - 155;
+    const rightCx = width - 155;
 
     page.drawLine({
       start: {
-        x:
-          rightCx -
-          lineW / 2,
+        x: rightCx - lineW / 2,
         y: rowY,
       },
       end: {
-        x:
-          rightCx +
-          lineW / 2,
+        x: rightCx + lineW / 2,
         y: rowY,
       },
       thickness: 0.7,
@@ -1413,11 +1208,7 @@ export class CertificatesService {
     color: RGB,
     opacity = 1,
   ) {
-    const w =
-      font.widthOfTextAtSize(
-        text,
-        size,
-      );
+    const w = font.widthOfTextAtSize(text, size);
 
     page.drawText(text, {
       x: cx - w / 2,

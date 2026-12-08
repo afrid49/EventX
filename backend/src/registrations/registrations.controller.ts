@@ -1,3 +1,4 @@
+
 import {
   Body,
   Controller,
@@ -89,11 +90,7 @@ export class RegistrationsController {
 
   @Patch(':registrationId/attend')
   markAsAttended(
-    @Param(
-      'registrationId',
-      ParseIntPipe,
-    )
-    registrationId: number,
+    @Param('registrationId', ParseIntPipe) registrationId: number,
     @Request() req: AuthenticatedRequest,
   ) {
     return this.registrationsService.markAsAttended(
@@ -110,6 +107,7 @@ export class RegistrationsController {
   ) {
     return this.registrationsService.checkIn(
       checkInDto.token,
+      checkInDto.eventId,
       req.user.id,
       req.user.role,
     );

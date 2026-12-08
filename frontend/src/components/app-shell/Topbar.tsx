@@ -1,19 +1,29 @@
+
 'use client';
 
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { usePathname, useRouter } from 'next/navigation';
-import { useEffect, useRef, useState } from 'react';
-import { logout } from '@/lib/auth';
+
+import type {
+  OrganizationRole,
+  PlatformRole,
+} from '@/types/auth';
+
+import { useAuth } from '@/providers/auth-provider';
 
 interface TopbarProps {
   userName?: string;
   userEmail?: string;
   organizationName?: string;
+  role?: PlatformRole;
+  organizationRole?: OrganizationRole;
   onMenuClick?: () => void;
 }
 
 const pageTitles: Record<string, string> = {
   '/dashboard': 'Overview',
-  '/dashboard/events': 'My Events',
+  '/dashboard/my-events': 'My Events',
+  '/dashboard/events/feedback': 'Event Feedback',
   '/dashboard/qr': 'QR Passes',
   '/dashboard/certificates': 'Certificates',
   '/dashboard/profile': 'Profile',
@@ -34,96 +44,147 @@ const pageTitles: Record<string, string> = {
   '/admin/registrations': 'Registrations',
 };
 
-function getPageTitle(pathname: string) {
+function getPageTitle(pathname: string): string {
   if (pageTitles[pathname]) {
     return pageTitles[pathname];
   }
 
   const matchingPath = Object.keys(pageTitles)
     .sort((a, b) => b.length - a.length)
-    .find((path) =>
-      pathname.startsWith(`${path}/`),
-    );
+    .find((path) => pathname.startsWith(`${path}/`));
 
-  if (matchingPath) {
-    return pageTitles[matchingPath];
+  return matchingPath ? pageTitles[matchingPath] : 'EventX';
+}
+
+function getProfileRoute(
+  role: PlatformRole,
+  organizationRole?: OrganizationRole,
+): string {
+  if (role === 'SUPER_ADMIN') {
+    return '/admin';
   }
 
-  return 'EventX';
+  if (
+    organizationRole === 'OWNER' ||
+    organizationRole === 'ADMIN' ||
+    organizationRole === 'ORGANIZER' ||
+    organizationRole === 'STAFF'
+  ) {
+    return '/organizer';
+  }
+
+  return '/dashboard/profile';
 }
 
 export default function Topbar({
   userName = 'User',
   userEmail = '',
   organizationName,
+  role = 'PARTICIPANT',
+  organizationRole,
   onMenuClick,
 }: TopbarProps) {
   const pathname = usePathname();
   const router = useRouter();
 
-  const [userMenuOpen, setUserMenuOpen] =
-    useState(false);
+  const { signOut } = useAuth();
 
-  const userMenuRef =
-    useRef<HTMLDivElement>(null);
+  const [userMenuOpen, setUserMenuOpen] = useState(false);
+  const [loggingOut, setLoggingOut] = useState(false);
+
+  const userMenuRef = useRef<HTMLDivElement>(null);
+  const userMenuButtonRef = useRef<HTMLButtonElement>(null);
+  const logoutLock = useRef(false);
 
   const pageTitle = getPageTitle(pathname);
+  const profileRoute = getProfileRoute(role, organizationRole);
 
   const initials = userName
-    .split(' ')
+    .trim()
+    .split(/\s+/)
     .filter(Boolean)
     .slice(0, 2)
-    .map((name) => name[0])
+    .map((name) => name.charAt(0))
     .join('')
     .toUpperCase();
 
-  const handleLogout = () => {
-    logout();
-    router.replace('/login');
-  };
+  const closeUserMenu = useCallback((restoreFocus = false) => {
+    setUserMenuOpen(false);
 
+    if (restoreFocus) {
+      requestAnimationFrame(() => {
+        userMenuButtonRef.current?.focus();
+      });
+    }
+  }, []);
+
+  const handleLogout = useCallback(async () => {
+    if (logoutLock.current) return;
+
+    logoutLock.current = true;
+    setLoggingOut(true);
+    setUserMenuOpen(false);
+
+    try {
+      await signOut();
+      router.replace('/login');
+    } catch {
+      logoutLock.current = false;
+      setLoggingOut(false);
+    }
+  }, [signOut, router]);
+
+  // Close the menu when navigating to another route.
   useEffect(() => {
-    function handleClickOutside(event: MouseEvent) {
+    setUserMenuOpen(false);
+  }, [pathname]);
+
+  // Close the menu when clicking or tapping outside it.
+  useEffect(() => {
+    if (!userMenuOpen) return;
+
+    function handlePointerDown(event: PointerEvent) {
       if (
         userMenuRef.current &&
-        !userMenuRef.current.contains(
-          event.target as Node,
-        )
+        !userMenuRef.current.contains(event.target as Node)
       ) {
         setUserMenuOpen(false);
       }
     }
 
-    if (userMenuOpen) {
-      document.addEventListener(
-        'mousedown',
-        handleClickOutside,
-      );
-
-      return () =>
-        document.removeEventListener(
-          'mousedown',
-          handleClickOutside,
-        );
+    function handleKeyDown(event: KeyboardEvent) {
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        closeUserMenu(true);
+      }
     }
-  }, [userMenuOpen]);
+
+    document.addEventListener('pointerdown', handlePointerDown);
+    document.addEventListener('keydown', handleKeyDown);
+
+    return () => {
+      document.removeEventListener('pointerdown', handlePointerDown);
+      document.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [userMenuOpen, closeUserMenu]);
 
   return (
-    <header className="sticky top-0 z-30 px-4 pt-4 sm:px-6 lg:ml-64 lg:px-8">
-      <div className="relative flex h-16 items-center justify-between rounded-2xl border border-white/[.10] bg-[#070914]/75 px-4 shadow-[0_20px_70px_-30px_rgba(0,0,0,.9)] backdrop-blur-2xl sm:px-6">
-        <span
-          aria-hidden
-          className="pointer-events-none absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-cyan-300/40 to-transparent"
-        />
+    <header className="sticky top-0 z-30 px-4 pt-4 sm:px-6 lg:px-8">
+      <div className="relative flex h-16 items-center justify-between rounded-2xl bg-indigo-950 px-4 shadow-lg shadow-indigo-950/20 sm:px-6">
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 overflow-hidden rounded-2xl"
+        >
+          <div className="absolute -top-16 left-1/4 h-32 w-64 bg-[radial-gradient(ellipse_at_center,rgba(99,102,241,.35),transparent_70%)]" />
+        </div>
 
-        {/* Left */}
-
-        <div className="flex min-w-0 items-center gap-3">
+        {/* Left: menu and page title */}
+        <div className="relative flex min-w-0 items-center gap-3">
           <button
             type="button"
             onClick={onMenuClick}
             aria-label="Open navigation"
-            className="group grid h-10 w-10 shrink-0 place-items-center rounded-xl border border-white/[.10] bg-white/[.03] text-white/60 transition duration-300 hover:-translate-y-0.5 hover:border-cyan-300/30 hover:bg-cyan-300/[.06] hover:text-cyan-200 lg:hidden"
+            className="grid h-10 w-10 shrink-0 place-items-center rounded-xl border border-white/10 bg-white/5 text-indigo-200 transition hover:bg-white/10 hover:text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cyan-300 lg:hidden"
           >
             <svg
               width="16"
@@ -133,7 +194,7 @@ export default function Topbar({
               stroke="currentColor"
               strokeWidth="1.8"
               strokeLinecap="round"
-              aria-hidden
+              aria-hidden="true"
             >
               <path d="M2 5H16M2 9H16M2 13H10" />
             </svg>
@@ -141,11 +202,11 @@ export default function Topbar({
 
           <div className="min-w-0">
             <div className="flex items-center gap-2">
-              <span className="hidden font-mono text-[9px] font-bold uppercase tracking-[.32em] text-white/30 sm:inline">
+              <span className="hidden text-sm text-indigo-300 sm:inline">
                 Workspace
               </span>
 
-              <span className="hidden font-mono text-[10px] text-white/20 sm:inline">
+              <span className="hidden text-sm text-indigo-400 sm:inline">
                 /
               </span>
 
@@ -153,7 +214,9 @@ export default function Topbar({
                 className="truncate text-base font-black tracking-[-.03em] text-white sm:text-lg"
                 style={{
                   fontFamily:
-                    'var(--font-display), Inter, ui-sans-serif, system-ui, sans-serif',
+                    'var(--font-geist-sans), Inter, ui-sans-serif, system-ui, sans-serif',
+                  fontWeight: 800,
+                  letterSpacing: '-0.03em',
                 }}
               >
                 {pageTitle}
@@ -162,9 +225,9 @@ export default function Topbar({
 
             {organizationName && (
               <div className="mt-0.5 flex items-center gap-1.5">
-                <span className="h-1 w-1 rounded-full bg-cyan-300 shadow-[0_0_6px_rgba(103,232,249,.8)]" />
+                <span className="h-1.5 w-1.5 rounded-full bg-cyan-300" />
 
-                <p className="truncate font-mono text-[8px] font-bold uppercase tracking-[.28em] text-white/40">
+                <p className="truncate text-xs font-medium text-indigo-300">
                   {organizationName}
                 </p>
               </div>
@@ -172,12 +235,15 @@ export default function Topbar({
           </div>
         </div>
 
-        {/* Right */}
-
-        <div className="flex items-center gap-2 sm:gap-3">
+        {/* Right: workspace actions and user menu */}
+        <div className="relative flex items-center gap-2 sm:gap-3">
+          {/* Search is not connected to a search feature yet. */}
           <button
             type="button"
-            className="group hidden h-10 items-center gap-2.5 rounded-xl border border-white/[.10] bg-white/[.03] px-3 text-white/40 backdrop-blur-md transition duration-300 hover:-translate-y-0.5 hover:border-cyan-300/30 hover:bg-white/[.06] hover:text-white/70 md:flex"
+            disabled
+            aria-label="Search coming soon"
+            title="Search coming soon"
+            className="hidden h-10 cursor-not-allowed items-center gap-2.5 rounded-xl border border-white/10 bg-white/5 px-3 text-indigo-300/60 opacity-70 md:flex"
           >
             <svg
               width="14"
@@ -188,25 +254,26 @@ export default function Topbar({
               strokeWidth="1.8"
               strokeLinecap="round"
               strokeLinejoin="round"
-              aria-hidden
+              aria-hidden="true"
             >
               <circle cx="7" cy="7" r="5" />
               <path d="M11 11L14 14" />
             </svg>
 
-            <span className="font-mono text-[10px] font-bold uppercase tracking-[.22em]">
-              Search
-            </span>
+            <span className="text-sm font-medium">Search</span>
 
-            <kbd className="ml-4 rounded-md border border-white/[.10] bg-white/[.03] px-1.5 py-0.5 font-mono text-[9px] font-bold text-white/30">
+            <kbd className="ml-4 rounded-md border border-white/15 bg-white/5 px-1.5 py-0.5 text-xs font-semibold text-indigo-300">
               /
             </kbd>
           </button>
 
+          {/* Notifications are not connected to a notification service yet. */}
           <button
             type="button"
-            aria-label="Notifications"
-            className="group relative grid h-10 w-10 place-items-center rounded-xl border border-white/[.10] bg-white/[.03] text-white/55 backdrop-blur-md transition duration-300 hover:-translate-y-0.5 hover:border-cyan-300/30 hover:bg-cyan-300/[.06] hover:text-cyan-200"
+            disabled
+            aria-label="Notifications coming soon"
+            title="Notifications coming soon"
+            className="relative grid h-10 w-10 cursor-not-allowed place-items-center rounded-xl border border-white/10 bg-white/5 text-indigo-300/60 opacity-70"
           >
             <svg
               width="16"
@@ -217,57 +284,42 @@ export default function Topbar({
               strokeWidth="1.6"
               strokeLinecap="round"
               strokeLinejoin="round"
-              aria-hidden
+              aria-hidden="true"
             >
               <path d="M13.5 6.5a4.5 4.5 0 0 0-9 0c0 5-2 6-2 6h13s-2-1-2-6" />
               <path d="M10.5 15.5a1.5 1.5 0 0 1-3 0" />
             </svg>
 
-            <span className="absolute right-2.5 top-2.5 flex h-1.5 w-1.5">
-              <span
-                className="absolute inset-0 rounded-full bg-cyan-300 opacity-60"
-                style={{
-                  animation:
-                    'pulseGlow 2s ease-in-out infinite',
-                }}
-              />
-
-              <span className="relative h-1.5 w-1.5 rounded-full bg-cyan-300 shadow-[0_0_10px_rgba(103,232,249,.9)]" />
-            </span>
+            <span className="absolute right-2.5 top-2.5 h-2 w-2 rounded-full bg-cyan-300 ring-2 ring-indigo-950" />
           </button>
 
-          {/* User */}
-
-          <div
-            ref={userMenuRef}
-            className="relative"
-          >
+          {/* User menu */}
+          <div ref={userMenuRef} className="relative">
             <button
+              ref={userMenuButtonRef}
               type="button"
-              onClick={() =>
-                setUserMenuOpen(
-                  (value) => !value,
-                )
-              }
+              onClick={() => setUserMenuOpen((value) => !value)}
               aria-expanded={userMenuOpen}
               aria-haspopup="menu"
-              className={`group flex h-10 items-center gap-2 rounded-xl border bg-white/[.03] p-1 pr-2.5 backdrop-blur-md transition duration-300 ${
+              aria-controls="topbar-user-menu"
+              disabled={loggingOut}
+              className={`flex h-10 items-center gap-2 rounded-xl border p-1 pr-2.5 transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cyan-300 disabled:cursor-wait disabled:opacity-60 ${
                 userMenuOpen
-                  ? 'border-cyan-300/30 bg-cyan-300/[.06]'
-                  : 'border-white/[.10] hover:-translate-y-0.5 hover:border-cyan-300/25 hover:bg-white/[.06]'
+                  ? 'border-cyan-300/40 bg-white/10'
+                  : 'border-white/10 bg-white/5 hover:bg-white/10'
               }`}
             >
-              <span className="grid h-8 w-8 shrink-0 place-items-center rounded-lg border border-cyan-300/25 bg-gradient-to-br from-cyan-400/20 to-violet-500/20 font-mono text-[10px] font-black tracking-[.05em] text-cyan-100">
+              <span className="grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-gradient-to-br from-indigo-500 to-cyan-400 text-[11px] font-black tracking-wide text-white">
                 {initials || 'U'}
               </span>
 
               <div className="hidden max-w-[10rem] text-left sm:block">
-                <p className="truncate text-xs font-bold tracking-[-.01em] text-white">
+                <p className="truncate text-sm font-semibold text-white">
                   {userName}
                 </p>
 
                 {userEmail && (
-                  <p className="truncate font-mono text-[9px] text-white/40">
+                  <p className="truncate text-xs text-indigo-300">
                     {userEmail}
                   </p>
                 )}
@@ -282,12 +334,10 @@ export default function Topbar({
                 strokeWidth="1.8"
                 strokeLinecap="round"
                 strokeLinejoin="round"
-                className={`hidden text-white/40 transition-transform duration-300 sm:inline ${
-                  userMenuOpen
-                    ? 'rotate-180 text-cyan-200'
-                    : ''
+                className={`hidden text-indigo-300 transition-transform duration-300 sm:inline ${
+                  userMenuOpen ? 'rotate-180 text-white' : ''
                 }`}
-                aria-hidden
+                aria-hidden="true"
               >
                 <path d="M3 4.5L6 7.5L9 4.5" />
               </svg>
@@ -295,26 +345,23 @@ export default function Topbar({
 
             {userMenuOpen && (
               <div
+                id="topbar-user-menu"
                 role="menu"
-                className="absolute right-0 top-[calc(100%+10px)] z-50 w-64 origin-top-right overflow-hidden rounded-2xl border border-white/[.10] bg-[#070914]/95 backdrop-blur-2xl shadow-[0_30px_80px_-20px_rgba(0,0,0,.9)]"
+                aria-label="User menu"
+                className="absolute right-0 top-[calc(100%+10px)] z-50 w-64 origin-top-right overflow-hidden rounded-2xl border border-white/10 bg-indigo-950 shadow-2xl shadow-indigo-950/40"
               >
-                <span
-                  aria-hidden
-                  className="pointer-events-none absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-cyan-300/50 to-transparent"
-                />
-
-                <div className="flex items-center gap-3 border-b border-white/[.08] p-4">
-                  <span className="grid h-10 w-10 shrink-0 place-items-center rounded-lg border border-cyan-300/25 bg-gradient-to-br from-cyan-400/20 to-violet-500/20 font-mono text-[11px] font-black tracking-[.05em] text-cyan-100">
+                <div className="flex items-center gap-3 border-b border-white/10 p-4">
+                  <span className="grid h-10 w-10 shrink-0 place-items-center rounded-lg bg-gradient-to-br from-indigo-500 to-cyan-400 text-xs font-black tracking-wide text-white">
                     {initials || 'U'}
                   </span>
 
                   <div className="min-w-0">
-                    <p className="truncate text-sm font-bold tracking-[-.02em] text-white">
+                    <p className="truncate text-sm font-semibold text-white">
                       {userName}
                     </p>
 
                     {userEmail && (
-                      <p className="mt-0.5 truncate font-mono text-[9px] text-white/40">
+                      <p className="mt-0.5 truncate text-xs text-indigo-300">
                         {userEmail}
                       </p>
                     )}
@@ -326,50 +373,37 @@ export default function Topbar({
                     type="button"
                     role="menuitem"
                     onClick={() => {
-                      setUserMenuOpen(false);
-                      router.push(
-                        '/dashboard/profile',
-                      );
+                      closeUserMenu();
+                      router.push(profileRoute);
                     }}
-                    className="group flex w-full items-center gap-3 rounded-xl p-2.5 text-left transition hover:bg-white/[.045]"
+                    className="group flex w-full items-center gap-3 rounded-xl p-2.5 text-left transition hover:bg-white/10 focus-visible:outline focus-visible:outline-2 focus-visible:outline-inset focus-visible:outline-cyan-300"
                   >
-                    <span className="grid h-8 w-8 shrink-0 place-items-center rounded-lg border border-white/[.10] bg-white/[.03] text-white/50 transition group-hover:border-cyan-300/30 group-hover:text-cyan-200">
+                    <span className="grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-white/5 text-indigo-300 transition group-hover:text-white">
                       ○
                     </span>
 
-                    <span className="font-mono text-[10px] font-bold uppercase tracking-[.22em] text-white/60 transition group-hover:text-white">
-                      Profile
-                    </span>
-                  </button>
-
-                  <button
-                    type="button"
-                    role="menuitem"
-                    className="group flex w-full items-center gap-3 rounded-xl p-2.5 text-left transition hover:bg-white/[.045]"
-                  >
-                    <span className="grid h-8 w-8 shrink-0 place-items-center rounded-lg border border-white/[.10] bg-white/[.03] text-white/50 transition group-hover:border-cyan-300/30 group-hover:text-cyan-200">
-                      ⚙
-                    </span>
-
-                    <span className="font-mono text-[10px] font-bold uppercase tracking-[.22em] text-white/60 transition group-hover:text-white">
-                      Settings
+                    <span className="text-sm font-medium text-indigo-100 transition group-hover:text-white">
+                      {profileRoute === '/dashboard/profile'
+                        ? 'Profile'
+                        : 'Workspace'}
                     </span>
                   </button>
                 </div>
 
-                <div className="border-t border-white/[.08] p-2">
+                <div className="border-t border-white/10 p-2">
                   <button
                     type="button"
                     role="menuitem"
                     onClick={handleLogout}
-                    className="group flex w-full items-center gap-3 rounded-xl p-2.5 text-left transition hover:bg-rose-300/[.06]"
+                    disabled={loggingOut}
+                    className="group flex w-full items-center gap-3 rounded-xl p-2.5 text-left transition hover:bg-rose-500/15 focus-visible:outline focus-visible:outline-2 focus-visible:outline-inset focus-visible:outline-rose-300 disabled:cursor-wait disabled:opacity-60"
                   >
-                    <span className="grid h-8 w-8 shrink-0 place-items-center rounded-lg border border-rose-300/20 bg-rose-300/[.06] text-rose-200/80 transition group-hover:border-rose-300/40 group-hover:text-rose-200">
+                    <span className="grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-rose-500/10 text-rose-300">
                       ↪
                     </span>
 
-                    <span className="font-mono text-[10px] font-bold uppercase tracking-[.22em] text-rose-200/70 transition group-hover:text-rose-200">
-                      Sign out
+                    <span className="text-sm font-medium text-rose-300 transition group-hover:text-rose-200">
+                      {loggingOut ? 'Signing out...' : 'Sign out'}
                     </span>
                   </button>
                 </div>
@@ -378,24 +412,6 @@ export default function Topbar({
           </div>
         </div>
       </div>
-
-      <style
-        dangerouslySetInnerHTML={{
-          __html: `
-            @keyframes pulseGlow {
-              0%, 100% {
-                opacity: .35;
-                transform: scale(1);
-              }
-
-              50% {
-                opacity: .9;
-                transform: scale(1.6);
-              }
-            }
-          `,
-        }}
-      />
     </header>
   );
 }

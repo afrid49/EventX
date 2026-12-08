@@ -59,9 +59,7 @@ export class OrganizationRolesGuard
       );
     }
 
-    if (
-      user.role === UserRole.SUPER_ADMIN
-    ) {
+    if (user.role === UserRole.SUPER_ADMIN) {
       return true;
     }
 
@@ -121,26 +119,20 @@ export class OrganizationRolesGuard
         Number(paramOrganizationId);
 
       if (
-        Number.isInteger(
-          organizationId,
-        ) &&
+        Number.isInteger(organizationId) &&
         organizationId > 0
       ) {
         return organizationId;
       }
     }
 
-    const paramOrgId =
-      request.params?.orgId;
+    const paramOrgId = request.params?.orgId;
 
     if (paramOrgId) {
-      const organizationId =
-        Number(paramOrgId);
+      const organizationId = Number(paramOrgId);
 
       if (
-        Number.isInteger(
-          organizationId,
-        ) &&
+        Number.isInteger(organizationId) &&
         organizationId > 0
       ) {
         return organizationId;
@@ -148,18 +140,13 @@ export class OrganizationRolesGuard
     }
 
     const header =
-      request.headers?.[
-        'x-organization-id'
-      ];
+      request.headers?.['x-organization-id'];
 
     if (header) {
-      const organizationId =
-        Number(header);
+      const organizationId = Number(header);
 
       if (
-        Number.isInteger(
-          organizationId,
-        ) &&
+        Number.isInteger(organizationId) &&
         organizationId > 0
       ) {
         return organizationId;

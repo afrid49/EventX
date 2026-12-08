@@ -3,52 +3,40 @@
 import React from 'react';
 import Card from './Card';
 
-type StatAccent = 'cyan' | 'violet' | 'pink' | 'emerald' | 'rose' | 'neutral';
+type StatAccent =
+  | 'cyan'
+  | 'violet'
+  | 'pink'
+  | 'emerald'
+  | 'rose'
+  | 'neutral';
 
 interface StatCardProps {
   label: string;
   value: string | number;
-
-  /** Optional short caption under the value. */
   description?: string;
-
-  /** Optional icon shown in the top-right corner. */
   icon?: React.ReactNode;
-
-  /** Accent color for the dot, value glow, and top line. */
+  iconLabel?: string;
   accent?: StatAccent;
-
-  /** Optional trend indicator (e.g. +12%, -3%). */
   trend?: {
     value: string;
     direction: 'up' | 'down' | 'neutral';
   };
-
-  /** Optional prefix shown before the value (e.g. "$", "#"). */
   prefix?: string;
-
-  /** Optional suffix shown after the value (e.g. "people", "%"). */
   suffix?: string;
-
-  /** Enables the rotating gradient glow border. */
   glow?: boolean;
-
-  /** Enables hover lift. Default: true. */
   interactive?: boolean;
-
   className?: string;
-
-  /** Formats the number with leading zero padding (e.g. 5 → "05"). */
   pad?: boolean;
+  valueClassName?: string;
 }
 
 const accentMap: Record<
   StatAccent,
   {
     dot: string;
-    glow: string;
-    text: string;
     iconBg: string;
+    iconColor: string;
     cardAccent:
       | 'cyan'
       | 'violet'
@@ -59,46 +47,39 @@ const accentMap: Record<
   }
 > = {
   cyan: {
-    dot: 'bg-cyan-300',
-    glow: 'rgba(34,211,238,0.8)',
-    text: 'text-cyan-200',
-    iconBg: 'border-cyan-300/25 bg-cyan-300/[.08] text-cyan-200',
+    dot: 'bg-cyan-500',
+    iconBg: 'bg-cyan-50 border-cyan-100',
+    iconColor: 'text-cyan-700',
     cardAccent: 'cyan',
   },
   violet: {
-    dot: 'bg-violet-300',
-    glow: 'rgba(167,139,250,0.8)',
-    text: 'text-violet-200',
-    iconBg: 'border-violet-300/25 bg-violet-300/[.08] text-violet-200',
+    dot: 'bg-violet-500',
+    iconBg: 'bg-violet-50 border-violet-100',
+    iconColor: 'text-violet-700',
     cardAccent: 'violet',
   },
   pink: {
-    dot: 'bg-pink-300',
-    glow: 'rgba(244,114,182,0.8)',
-    text: 'text-pink-200',
-    iconBg: 'border-pink-300/25 bg-pink-300/[.08] text-pink-200',
+    dot: 'bg-pink-500',
+    iconBg: 'bg-pink-50 border-pink-100',
+    iconColor: 'text-pink-700',
     cardAccent: 'pink',
   },
   emerald: {
-    dot: 'bg-emerald-300',
-    glow: 'rgba(110,231,183,0.8)',
-    text: 'text-emerald-200',
-    iconBg:
-      'border-emerald-300/25 bg-emerald-300/[.08] text-emerald-200',
+    dot: 'bg-emerald-500',
+    iconBg: 'bg-emerald-50 border-emerald-100',
+    iconColor: 'text-emerald-700',
     cardAccent: 'emerald',
   },
   rose: {
-    dot: 'bg-rose-300',
-    glow: 'rgba(253,164,175,0.8)',
-    text: 'text-rose-200',
-    iconBg: 'border-rose-300/25 bg-rose-300/[.08] text-rose-200',
+    dot: 'bg-rose-500',
+    iconBg: 'bg-rose-50 border-rose-100',
+    iconColor: 'text-rose-700',
     cardAccent: 'rose',
   },
   neutral: {
-    dot: 'bg-white/60',
-    glow: 'rgba(255,255,255,0.5)',
-    text: 'text-white',
-    iconBg: 'border-white/[.12] bg-white/[.04] text-white/70',
+    dot: 'bg-slate-400',
+    iconBg: 'bg-slate-100 border-slate-200',
+    iconColor: 'text-slate-600',
     cardAccent: 'none',
   },
 };
@@ -106,37 +87,36 @@ const accentMap: Record<
 const trendMap = {
   up: {
     icon: '↑',
-    classes: 'text-emerald-300',
-    glow: 'rgba(110,231,183,0.5)',
+    classes: 'text-emerald-700 bg-emerald-50',
   },
   down: {
     icon: '↓',
-    classes: 'text-rose-300',
-    glow: 'rgba(253,164,175,0.5)',
+    classes: 'text-rose-700 bg-rose-50',
   },
   neutral: {
     icon: '→',
-    classes: 'text-white/40',
-    glow: 'transparent',
+    classes: 'text-slate-600 bg-slate-100',
   },
-};
+} as const;
 
 export default function StatCard({
   label,
   value,
   description,
   icon,
-  accent = 'cyan',
+  iconLabel,
+  accent = 'neutral',
   trend,
   prefix,
   suffix,
   glow = false,
-  interactive = true,
+  interactive = false,
   className = '',
   pad = false,
+  valueClassName = '',
 }: StatCardProps) {
-  const a = accentMap[accent];
-  const t = trend ? trendMap[trend.direction] : null;
+  const accentConfig = accentMap[accent];
+  const trendConfig = trend ? trendMap[trend.direction] : null;
 
   const displayValue =
     typeof value === 'number' && pad
@@ -146,47 +126,51 @@ export default function StatCard({
   return (
     <Card
       glow={glow}
-      accent={a.cardAccent}
+      accent={accentConfig.cardAccent}
       interactive={interactive}
       rounded="lg"
       className={className}
     >
-      <div className="relative p-6">
-        {/* Top row: label + icon */}
-        <div className="flex items-start justify-between gap-4">
-          <div className="flex items-center gap-2">
+      <div className="relative min-w-0 p-5 sm:p-6">
+        <div className="flex min-w-0 items-start justify-between gap-4">
+          <div className="flex min-w-0 items-center gap-2.5">
             <span
-              className={`h-1.5 w-1.5 shrink-0 rounded-full ${a.dot}`}
-              style={{ boxShadow: `0 0 12px ${a.glow}` }}
-              aria-hidden
+              className={`h-2 w-2 shrink-0 rounded-full ${accentConfig.dot}`}
+              aria-hidden="true"
             />
 
-            <span className="font-mono text-[9px] font-bold uppercase tracking-[.32em] text-white/45">
+            <span
+              title={label}
+              className="truncate text-xs font-semibold tracking-wide text-slate-500"
+            >
               {label}
             </span>
           </div>
 
           {icon && (
             <div
-              className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border backdrop-blur-md ${a.iconBg}`}
+              className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border ${accentConfig.iconBg} ${accentConfig.iconColor}`}
+              role={iconLabel ? 'img' : undefined}
+              aria-label={iconLabel}
+              aria-hidden={iconLabel ? undefined : true}
             >
               {icon}
             </div>
           )}
         </div>
 
-        {/* Value */}
-        <div className="mt-6 flex items-end gap-2">
+        <div className="mt-5 flex min-w-0 items-baseline gap-2">
           {prefix && (
-            <span
-              className={`mb-1.5 font-mono text-sm font-bold uppercase tracking-[.2em] ${a.text} opacity-60`}
-            >
+            <span className="shrink-0 text-sm font-semibold text-slate-500">
               {prefix}
             </span>
           )}
 
           <span
-            className={`text-[2.75rem] font-black leading-none tracking-[-.05em] ${a.text}`}
+            className={`min-w-0 truncate text-3xl font-bold leading-tight tracking-tight tabular-nums sm:text-4xl ${
+              valueClassName || 'text-slate-900'
+            }`}
+            title={String(displayValue)}
             style={{
               fontFamily:
                 'var(--font-display), Inter, ui-sans-serif, system-ui, sans-serif',
@@ -196,30 +180,30 @@ export default function StatCard({
           </span>
 
           {suffix && (
-            <span className="mb-1.5 font-mono text-[9px] font-bold uppercase tracking-[.3em] text-white/40">
+            <span className="shrink-0 text-xs font-medium text-slate-500">
               {suffix}
             </span>
           )}
         </div>
 
-        {/* Bottom row: description + trend */}
         {(description || trend) && (
-          <div className="mt-4 flex items-center justify-between gap-4 border-t border-white/[.07] pt-4">
+          <div className="mt-4 flex min-w-0 items-center justify-between gap-3 border-t border-slate-100 pt-3">
             {description ? (
-              <p className="truncate font-mono text-[8px] font-bold uppercase tracking-[.22em] text-white/35">
+              <p
+                title={description}
+                className="min-w-0 truncate text-xs text-slate-500"
+              >
                 {description}
               </p>
             ) : (
               <span />
             )}
 
-            {trend && t && (
+            {trend && trendConfig && (
               <span
-                className={`inline-flex items-center gap-1 font-mono text-[9px] font-bold tracking-[.15em] ${t.classes}`}
+                className={`inline-flex shrink-0 items-center gap-1 rounded-md px-2 py-1 text-xs font-semibold ${trendConfig.classes}`}
               >
-                <span className="text-xs" aria-hidden>
-                  {t.icon}
-                </span>
+                <span aria-hidden="true">{trendConfig.icon}</span>
                 {trend.value}
               </span>
             )}

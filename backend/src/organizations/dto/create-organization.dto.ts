@@ -18,13 +18,10 @@ export class CreateOrganizationDto {
   @IsNotEmpty()
   @MinLength(2)
   @MaxLength(100)
-  @Matches(
-    /^[a-z0-9]+(?:-[a-z0-9]+)*$/,
-    {
-      message:
-        'Slug can only contain lowercase letters, numbers, and hyphens',
-    },
-  )
+  @Matches(/^[a-z0-9]+(?:-[a-z0-9]+)*$/, {
+    message:
+      'Slug can only contain lowercase letters, numbers, and hyphens',
+  })
   slug: string;
 
   @IsOptional()

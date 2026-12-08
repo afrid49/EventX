@@ -1,48 +1,27 @@
+
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import type { ReactNode } from 'react';
+
 import Sidebar from './Sidebar';
 import Topbar from './Topbar';
-import OrganizationSwitcher from './OrganizationSwitcher';
-import type { Organization, OrganizationRole, PlatformRole } from '@/lib/auth';
+import Footer from './Footer';
+
+import { useAuth } from '@/providers/auth-provider';
 
 interface AppShellProps {
-  children: React.ReactNode;
-
-  role?: PlatformRole;
-
-  userName?: string;
-  userEmail?: string;
-
-  organizations?: Organization[];
-  activeOrganizationId?: number;
-
-  organizationRole?: OrganizationRole;
-
-  onOrganizationChange?: (organization: Organization) => void;
+  children: ReactNode;
 }
 
 const globalCss = `
-  @keyframes appShellDrift {
-    0%   { transform: translate3d(0, 0, 0) scale(1); }
-    50%  { transform: translate3d(4%, -3%, 0) scale(1.08); }
-    100% { transform: translate3d(0, 0, 0) scale(1); }
-  }
-
-  @keyframes appShellDriftReverse {
-    0%   { transform: translate3d(0, 0, 0) scale(1); }
-    50%  { transform: translate3d(-4%, 3%, 0) scale(1.08); }
-    100% { transform: translate3d(0, 0, 0) scale(1); }
-  }
-
-  @keyframes appShellOrbit {
-    from { transform: rotate(0deg); }
-    to   { transform: rotate(360deg); }
-  }
-
   @keyframes appShellFadeIn {
-    from { opacity: 0; }
-    to   { opacity: 1; }
+    from {
+      opacity: 0;
+    }
+    to {
+      opacity: 1;
+    }
   }
 
   @keyframes appShellSlideIn {
@@ -57,97 +36,79 @@ const globalCss = `
   }
 
   @media (prefers-reduced-motion: reduce) {
-    *, *::before, *::after {
-      animation-duration: .001ms !important;
-      animation-iteration-count: 1 !important;
-      transition-duration: .001ms !important;
+    .eventx *,
+    .eventx *::before,
+    .eventx *::after {
+      animation: none !important;
+      transition: none !important;
+      scroll-behavior: auto !important;
     }
   }
 `;
 
-export default function AppShell({
-  children,
-  role = 'PARTICIPANT',
-  userName = 'User',
-  userEmail = '',
-  organizations = [],
-  activeOrganizationId,
-  organizationRole,
-  onOrganizationChange,
-}: AppShellProps) {
+export default function AppShell({ children }: AppShellProps) {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
-  const activeOrganization =
-    organizations.find(
-      (organization) =>
-        organization.id === activeOrganizationId,
-    ) ?? organizations[0];
+  const {
+    user,
+    activeOrganization,
+    isAuthenticated,
+    loading,
+  } = useAuth();
+
+  useEffect(() => {
+    if (!mobileMenuOpen) return;
+
+    const previousOverflow = document.body.style.overflow;
+
+    document.body.style.overflow = 'hidden';
+
+    function handleKeyDown(event: KeyboardEvent) {
+      if (event.key === 'Escape') {
+        setMobileMenuOpen(false);
+      }
+    }
+
+    document.addEventListener('keydown', handleKeyDown);
+
+    return () => {
+      document.body.style.overflow = previousOverflow;
+      document.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [mobileMenuOpen]);
+
+  if (loading) {
+    return (
+      <div className="eventx grid min-h-screen place-items-center bg-slate-50 text-sm text-slate-600">
+        Loading…
+      </div>
+    );
+  }
+
+  if (!isAuthenticated || !user) {
+    return null;
+  }
+
+  const platformRole = user.role;
+  const organizationRole = activeOrganization?.role;
 
   return (
-    <div className="relative min-h-screen overflow-x-hidden bg-[#03040B] text-white antialiased selection:bg-cyan-300/30 selection:text-white">
-      <style
-        dangerouslySetInnerHTML={{
-          __html: globalCss,
-        }}
-      />
-
-      {/* ============================================================
-          AMBIENT BACKGROUND
-      ============================================================ */}
+    <div className="eventx relative min-h-screen overflow-x-hidden bg-slate-50 text-slate-900 antialiased selection:bg-indigo-200">
+      <style>{globalCss}</style>
 
       <div
-        aria-hidden
-        className="pointer-events-none fixed inset-0 z-0 overflow-hidden"
-      >
-        <div className="absolute inset-0 bg-[radial-gradient(circle_at_50%_-10%,rgba(82,42,180,.28),transparent_40%),radial-gradient(circle_at_8%_30%,rgba(0,221,255,.10),transparent_25%),radial-gradient(circle_at_92%_65%,rgba(255,90,156,.08),transparent_25%)]" />
-
-        <div
-          className="absolute -left-[22rem] -top-[22rem] h-[52rem] w-[52rem] rounded-full bg-[radial-gradient(circle,rgba(34,211,238,.10),transparent_68%)] blur-3xl"
-          style={{
-            animation: 'appShellDrift 32s ease-in-out infinite',
-          }}
-        />
-
-        <div
-          className="absolute -right-[20rem] top-[25%] h-[48rem] w-[48rem] rounded-full bg-[radial-gradient(circle,rgba(139,92,246,.10),transparent_68%)] blur-3xl"
-          style={{
-            animation: 'appShellDriftReverse 38s ease-in-out infinite',
-          }}
-        />
-
-        <div
-          className="absolute left-[35%] bottom-[10%] h-[38rem] w-[38rem] rounded-full bg-[radial-gradient(circle,rgba(236,72,153,.06),transparent_70%)] blur-3xl"
-          style={{
-            animation: 'appShellDrift 44s ease-in-out infinite',
-          }}
-        />
-
-        <div className="absolute inset-0 opacity-[.11] [background-image:linear-gradient(rgba(255,255,255,.12)_1px,transparent_1px),linear-gradient(90deg,rgba(255,255,255,.12)_1px,transparent_1px)] [background-size:64px_64px] [mask-image:radial-gradient(ellipse_at_top,#000_10%,transparent_72%)]" />
-
-        <div className="absolute inset-0 bg-[linear-gradient(to_bottom,transparent_0%,rgba(3,4,11,.2)_45%,#03040B_100%)]" />
-
-        <div className="absolute inset-0 opacity-[.025] [background-image:repeating-linear-gradient(0deg,#fff_0_1px,transparent_1px_5px)]" />
-      </div>
-
-      {/* ============================================================
-          DESKTOP SIDEBAR
-      ============================================================ */}
-
-      <Sidebar
-        role={role}
-        organizationRole={organizationRole}
+        aria-hidden="true"
+        className="pointer-events-none fixed inset-x-0 top-0 z-0 h-[32rem] bg-[radial-gradient(ellipse_at_20%_0%,rgba(99,102,241,.10),transparent_55%),radial-gradient(ellipse_at_85%_10%,rgba(6,182,212,.10),transparent_50%)]"
       />
 
-      {/* ============================================================
-          MOBILE SIDEBAR
-      ============================================================ */}
+      <Sidebar role={platformRole} />
 
       {mobileMenuOpen && (
         <div className="fixed inset-0 z-[60] lg:hidden">
           <button
             type="button"
             aria-label="Close navigation"
-            className="absolute inset-0 cursor-default bg-black/75 backdrop-blur-md"
+            className="absolute inset-0 cursor-default bg-slate-900/40 backdrop-blur-sm"
             style={{
               animation: 'appShellFadeIn .2s ease-out both',
             }}
@@ -161,18 +122,13 @@ export default function AppShell({
                 'appShellSlideIn .28s cubic-bezier(.2,.7,.2,1) both',
             }}
           >
-            <div className="h-full border-r border-white/[.08] bg-[#070914]/95 shadow-[0_30px_100px_-20px_rgba(0,0,0,.9)] backdrop-blur-2xl">
-              <Sidebar
-                role={role}
-                organizationRole={organizationRole}
-              />
-            </div>
+            <Sidebar role={platformRole} mobile />
 
             <button
               type="button"
               onClick={() => setMobileMenuOpen(false)}
               aria-label="Close navigation"
-              className="group absolute right-3 top-4 grid h-9 w-9 place-items-center rounded-xl border border-white/[.10] bg-white/[.04] text-white/50 backdrop-blur-md transition duration-300 hover:-translate-y-0.5 hover:border-cyan-300/30 hover:bg-cyan-300/[.08] hover:text-cyan-200"
+              className="absolute right-3 top-4 z-10 grid h-9 w-9 place-items-center rounded-xl border border-slate-200 bg-white text-slate-500 shadow-sm transition hover:border-indigo-300 hover:text-indigo-600"
             >
               <svg
                 width="14"
@@ -182,50 +138,32 @@ export default function AppShell({
                 stroke="currentColor"
                 strokeWidth="1.8"
                 strokeLinecap="round"
-                aria-hidden
+                aria-hidden="true"
               >
                 <path d="M3 3L11 11M11 3L3 11" />
               </svg>
             </button>
-
-            <span
-              aria-hidden
-              className="pointer-events-none absolute inset-y-0 left-0 w-px bg-gradient-to-b from-transparent via-cyan-300/25 to-transparent"
-            />
           </div>
         </div>
       )}
 
-      {/* ============================================================
-          MAIN APPLICATION
-      ============================================================ */}
-
-      <div className="relative z-10 lg:ml-64">
+      <div className="relative z-10 flex min-h-screen flex-col lg:ml-64">
         <Topbar
-          userName={userName}
-          userEmail={userEmail}
+          userName={user.name}
+          userEmail={user.email}
           organizationName={activeOrganization?.name}
+          role={platformRole}
+          organizationRole={organizationRole}
           onMenuClick={() => setMobileMenuOpen(true)}
         />
 
-        <main className="min-h-[calc(100vh-5rem)] px-4 pb-16 pt-6 sm:px-6 lg:px-8">
+        <main className="flex-1 px-4 pb-16 pt-6 sm:px-6 lg:px-8">
           <div className="mx-auto w-full max-w-[100rem]">
-            {role !== 'SUPER_ADMIN' &&
-              organizations.length > 0 && (
-                <div className="mb-6 max-w-sm">
-                  <OrganizationSwitcher
-                    organizations={organizations}
-                    activeOrganizationId={
-                      activeOrganizationId
-                    }
-                    onChange={onOrganizationChange}
-                  />
-                </div>
-              )}
-
             {children}
           </div>
         </main>
+
+        <Footer />
       </div>
     </div>
   );

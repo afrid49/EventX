@@ -8,8 +8,14 @@ import {
   Patch,
   Post,
   Request,
+  UploadedFile,
   UseGuards,
+  UseInterceptors,
+  BadRequestException,
 } from '@nestjs/common';
+
+import { FileInterceptor } from '@nestjs/platform-express';
+import { memoryStorage } from 'multer';
 
 import { OrganizationsService } from './organizations.service.js';
 
@@ -29,6 +35,37 @@ interface AuthenticatedRequest {
   };
 }
 
+const logoUploadOptions = {
+  storage: memoryStorage(),
+  limits: {
+    fileSize: 5 * 1024 * 1024,
+    files: 1,
+  },
+  fileFilter: (
+    _req: Express.Request,
+    file: Express.Multer.File,
+    callback: (error: Error | null, acceptFile: boolean) => void,
+  ) => {
+    const allowedTypes = [
+      'image/jpeg',
+      'image/png',
+      'image/webp',
+    ];
+
+    if (!allowedTypes.includes(file.mimetype)) {
+      callback(
+        new BadRequestException(
+          'Only JPG, PNG, and WEBP images are supported',
+        ),
+        false,
+      );
+      return;
+    }
+
+    callback(null, true);
+  },
+};
+
 @Controller('organizations')
 @UseGuards(JwtAuthGuard)
 export class OrganizationsController {
@@ -37,24 +74,25 @@ export class OrganizationsController {
   ) {}
 
   @Post()
+  @UseInterceptors(
+    FileInterceptor('logoFile', logoUploadOptions),
+  )
   create(
-    @Body()
-    createOrganizationDto: CreateOrganizationDto,
-
-    @Request()
-    req: AuthenticatedRequest,
+    @Body() dto: CreateOrganizationDto,
+    @UploadedFile() file: Express.Multer.File | undefined,
+    @Request() req: AuthenticatedRequest,
   ) {
     return this.organizationsService.create(
-      createOrganizationDto,
+      dto,
       req.user.id,
       req.user.role,
+      file,
     );
   }
 
   @Get('my')
   findMyOrganizations(
-    @Request()
-    req: AuthenticatedRequest,
+    @Request() req: AuthenticatedRequest,
   ) {
     return this.organizationsService.findMyOrganizations(
       req.user.id,
@@ -63,14 +101,8 @@ export class OrganizationsController {
 
   @Get(':id')
   findOne(
-    @Param(
-      'id',
-      ParseIntPipe,
-    )
-    id: number,
-
-    @Request()
-    req: AuthenticatedRequest,
+    @Param('id', ParseIntPipe) id: number,
+    @Request() req: AuthenticatedRequest,
   ) {
     return this.organizationsService.findOne(
       id,
@@ -80,37 +112,28 @@ export class OrganizationsController {
   }
 
   @Patch(':id')
+  @UseInterceptors(
+    FileInterceptor('logoFile', logoUploadOptions),
+  )
   update(
-    @Param(
-      'id',
-      ParseIntPipe,
-    )
-    id: number,
-
-    @Body()
-    updateOrganizationDto: UpdateOrganizationDto,
-
-    @Request()
-    req: AuthenticatedRequest,
+    @Param('id', ParseIntPipe) id: number,
+    @Body() dto: UpdateOrganizationDto,
+    @UploadedFile() file: Express.Multer.File | undefined,
+    @Request() req: AuthenticatedRequest,
   ) {
     return this.organizationsService.update(
       id,
-      updateOrganizationDto,
+      dto,
       req.user.id,
       req.user.role,
+      file,
     );
   }
 
   @Delete(':id')
   remove(
-    @Param(
-      'id',
-      ParseIntPipe,
-    )
-    id: number,
-
-    @Request()
-    req: AuthenticatedRequest,
+    @Param('id', ParseIntPipe) id: number,
+    @Request() req: AuthenticatedRequest,
   ) {
     return this.organizationsService.remove(
       id,
@@ -121,14 +144,8 @@ export class OrganizationsController {
 
   @Get(':id/members')
   findMembers(
-    @Param(
-      'id',
-      ParseIntPipe,
-    )
-    id: number,
-
-    @Request()
-    req: AuthenticatedRequest,
+    @Param('id', ParseIntPipe) id: number,
+    @Request() req: AuthenticatedRequest,
   ) {
     return this.organizationsService.findMembers(
       id,
@@ -139,21 +156,13 @@ export class OrganizationsController {
 
   @Post(':id/members')
   addMember(
-    @Param(
-      'id',
-      ParseIntPipe,
-    )
-    id: number,
-
-    @Body()
-    addMemberDto: AddMemberDto,
-
-    @Request()
-    req: AuthenticatedRequest,
+    @Param('id', ParseIntPipe) id: number,
+    @Body() dto: AddMemberDto,
+    @Request() req: AuthenticatedRequest,
   ) {
     return this.organizationsService.addMember(
       id,
-      addMemberDto,
+      dto,
       req.user.id,
       req.user.role,
     );
@@ -161,28 +170,15 @@ export class OrganizationsController {
 
   @Patch(':id/members/:userId')
   updateMemberRole(
-    @Param(
-      'id',
-      ParseIntPipe,
-    )
-    id: number,
-
-    @Param(
-      'userId',
-      ParseIntPipe,
-    )
-    memberUserId: number,
-
-    @Body()
-    updateMemberRoleDto: UpdateMemberRoleDto,
-
-    @Request()
-    req: AuthenticatedRequest,
+    @Param('id', ParseIntPipe) id: number,
+    @Param('userId', ParseIntPipe) memberUserId: number,
+    @Body() dto: UpdateMemberRoleDto,
+    @Request() req: AuthenticatedRequest,
   ) {
     return this.organizationsService.updateMemberRole(
       id,
       memberUserId,
-      updateMemberRoleDto,
+      dto,
       req.user.id,
       req.user.role,
     );
@@ -190,20 +186,9 @@ export class OrganizationsController {
 
   @Patch(':id/ownership/:userId')
   transferOwnership(
-    @Param(
-      'id',
-      ParseIntPipe,
-    )
-    id: number,
-
-    @Param(
-      'userId',
-      ParseIntPipe,
-    )
-    newOwnerUserId: number,
-
-    @Request()
-    req: AuthenticatedRequest,
+    @Param('id', ParseIntPipe) id: number,
+    @Param('userId', ParseIntPipe) newOwnerUserId: number,
+    @Request() req: AuthenticatedRequest,
   ) {
     return this.organizationsService.transferOwnership(
       id,
@@ -215,20 +200,9 @@ export class OrganizationsController {
 
   @Delete(':id/members/:userId')
   removeMember(
-    @Param(
-      'id',
-      ParseIntPipe,
-    )
-    id: number,
-
-    @Param(
-      'userId',
-      ParseIntPipe,
-    )
-    memberUserId: number,
-
-    @Request()
-    req: AuthenticatedRequest,
+    @Param('id', ParseIntPipe) id: number,
+    @Param('userId', ParseIntPipe) memberUserId: number,
+    @Request() req: AuthenticatedRequest,
   ) {
     return this.organizationsService.removeMember(
       id,
@@ -238,3 +212,6 @@ export class OrganizationsController {
     );
   }
 }
+
+
+

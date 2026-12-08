@@ -1,3 +1,4 @@
+
 'use client';
 
 import { FormEvent, useState } from 'react';
@@ -5,63 +6,67 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 
 import api from '@/lib/api';
+import type { LoginResponse } from '@/types/auth';
+
 import {
-  LoginResponse,
   getDefaultRoute,
   saveAuth,
+  saveOrganizations,
+  setActiveOrganization,
 } from '@/lib/auth';
 
 const display = {
   fontFamily:
     'var(--font-display), Inter, ui-sans-serif, system-ui, sans-serif',
+  fontWeight: 800,
+  letterSpacing: '-0.03em',
 };
 
-const globalCss = `
-  @keyframes aurora {
-    0%,100% { transform: translate3d(0,0,0) scale(1); }
-    35%     { transform: translate3d(7%,-5%,0) scale(1.12); }
-    70%     { transform: translate3d(-5%,6%,0) scale(.94); }
-  }
+const inputClass =
+  'h-12 w-full rounded-xl border border-slate-300 bg-white pl-10 text-sm text-slate-900 outline-none transition placeholder:text-slate-400 focus:border-indigo-500 focus:ring-4 focus:ring-indigo-500/15 disabled:cursor-not-allowed disabled:border-slate-200 disabled:bg-slate-50 disabled:text-slate-400';
 
-  @keyframes orbit {
-    from { transform: rotate(0deg); }
-    to   { transform: rotate(360deg); }
-  }
+const labelClass = 'block text-sm font-medium text-slate-700';
 
-  @keyframes pulse {
-    0%,100% { transform: scale(1); opacity:.35; }
-    50%     { transform: scale(1.35); opacity:.7; }
-  }
-
-  @keyframes shimmer {
-    0%   { transform: translateX(-130%); }
-    100% { transform: translateX(130%); }
-  }
-
-  @keyframes scan {
-    0%   { transform: translateY(-120%); opacity: 0; }
-    12%  { opacity: 1; }
-    88%  { opacity: 1; }
-    100% { transform: translateY(520%); opacity: 0; }
-  }
-
-  @media (prefers-reduced-motion: reduce) {
-    *, *::before, *::after {
-      animation-duration:.001ms !important;
-      animation-iteration-count:1 !important;
-    }
-  }
-`;
+const eyeBtnClass =
+  'absolute right-0 top-0 grid h-12 w-12 place-items-center text-slate-400 transition hover:text-slate-700 disabled:pointer-events-none disabled:opacity-50';
 
 function Arrow() {
   return (
     <span
       aria-hidden
-      className="transition-transform duration-300 group-hover:translate-x-1"
+      className="transition-transform duration-200 group-hover:translate-x-0.5"
     >
-      ↗
+      →
     </span>
   );
+}
+
+function getResponseMessage(error: unknown): string | undefined {
+  if (
+    typeof error !== 'object' ||
+    error === null ||
+    !('response' in error)
+  ) {
+    return undefined;
+  }
+
+  const response = (
+    error as {
+      response?: {
+        data?: {
+          message?: string | string[];
+        };
+      };
+    }
+  ).response;
+
+  const message = response?.data?.message;
+
+  if (Array.isArray(message)) {
+    return message.join(', ');
+  }
+
+  return typeof message === 'string' ? message : undefined;
 }
 
 export default function LoginPage() {
@@ -74,28 +79,32 @@ export default function LoginPage() {
 
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
-  const [error, setError] = useState('');
+  const [resendLoading, setResendLoading] = useState(false);
 
-  const handleChange = (
-    field: 'email' | 'password',
-    value: string,
-  ) => {
+  const [error, setError] = useState('');
+  const [verificationRequired, setVerificationRequired] = useState(false);
+  const [resendMessage, setResendMessage] = useState('');
+  const [resendError, setResendError] = useState('');
+
+  const handleChange = (field: 'email' | 'password', value: string) => {
     setForm((current) => ({
       ...current,
       [field]: value,
     }));
 
-    if (error) {
-      setError('');
-    }
+    setError('');
+    setVerificationRequired(false);
+    setResendMessage('');
+    setResendError('');
   };
 
-  const handleSubmit = async (
-    event: FormEvent<HTMLFormElement>,
-  ) => {
+  const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
 
     setError('');
+    setVerificationRequired(false);
+    setResendMessage('');
+    setResendError('');
 
     const email = form.email.trim().toLowerCase();
     const password = form.password;
@@ -113,17 +122,19 @@ export default function LoginPage() {
     setLoading(true);
 
     try {
-      const response = await api.post<LoginResponse>(
-        '/auth/login',
-        {
-          email,
-          password,
-        },
-      );
+      const response = await api.post<LoginResponse>('/auth/login', {
+        email,
+        password,
+      });
 
       const { user, organizations = [] } = response.data;
 
       saveAuth(response.data);
+      saveOrganizations(organizations);
+
+      if (user.role !== 'SUPER_ADMIN' && organizations.length > 0) {
+        setActiveOrganization(organizations[0].id);
+      }
 
       const destination = getDefaultRoute(user, organizations);
 
@@ -131,293 +142,264 @@ export default function LoginPage() {
     } catch (err: unknown) {
       console.error('Login error:', err);
 
-      if (
+      const status =
         typeof err === 'object' &&
         err !== null &&
         'response' in err
+          ? (
+              err as {
+                response?: { status?: number };
+              }
+            ).response?.status
+          : undefined;
+
+      const message = getResponseMessage(err);
+
+      if (
+        status === 403 &&
+        message?.toLowerCase().includes('verify your email')
       ) {
-        const axiosError = err as {
-          response?: {
-            data?: {
-              message?: string | string[];
-            };
-          };
-        };
-
-        const message = axiosError.response?.data?.message;
-
-        if (Array.isArray(message)) {
-          setError(message.join(', '));
-        } else if (typeof message === 'string') {
-          setError(message);
-        } else {
-          setError(
-            'Login failed. Please check your email and password.',
-          );
-        }
+        setError(
+          'Your email address has not been verified. Please verify your email before signing in.',
+        );
+        setVerificationRequired(true);
+      } else if (status === 401) {
+        setError('Invalid email or password.');
+      } else if (message) {
+        setError(message);
       } else {
-        setError('Unable to connect to the EventX server.');
+        setError(
+          'Unable to connect to the EventX server. Please try again.',
+        );
       }
     } finally {
       setLoading(false);
     }
   };
 
+  const handleResendVerification = async () => {
+    const email = form.email.trim().toLowerCase();
+
+    if (!email) {
+      setResendError('Please enter your email address first.');
+      return;
+    }
+
+    setResendLoading(true);
+    setResendMessage('');
+    setResendError('');
+
+    try {
+      await api.post('/auth/resend-verification', {
+        email,
+      });
+
+      setResendMessage(
+        'If this account exists and still needs verification, a new verification email has been requested. Please check your inbox and spam folder.',
+      );
+    } catch (err: unknown) {
+      console.error('Resend verification error:', err);
+
+      const message = getResponseMessage(err);
+
+      setResendError(
+        message ||
+          'Unable to request a verification email right now. Please try again later.',
+      );
+    } finally {
+      setResendLoading(false);
+    }
+  };
+
   return (
-    <main className="relative min-h-screen overflow-x-hidden bg-[#03040B] text-white antialiased selection:bg-cyan-300/30 selection:text-white">
-      <style dangerouslySetInnerHTML={{ __html: globalCss }} />
-
-      {/* ============================================================
-          GLOBAL BACKGROUND
-      ============================================================ */}
-
+    <main className="eventx relative min-h-screen overflow-x-hidden bg-slate-50 text-slate-900 antialiased selection:bg-indigo-200">
       <div
         aria-hidden
-        className="pointer-events-none fixed inset-0 z-0 overflow-hidden"
-      >
-        <div className="absolute inset-0 bg-[radial-gradient(circle_at_50%_-10%,rgba(82,42,180,.32),transparent_38%),radial-gradient(circle_at_8%_30%,rgba(0,221,255,.12),transparent_25%),radial-gradient(circle_at_92%_45%,rgba(255,90,156,.11),transparent_25%)]" />
+        className="pointer-events-none absolute inset-x-0 top-0 z-0 h-[36rem] bg-[radial-gradient(ellipse_at_20%_0%,rgba(99,102,241,.14),transparent_55%),radial-gradient(ellipse_at_85%_10%,rgba(6,182,212,.14),transparent_50%)]"
+      />
 
-        <div
-          className="absolute -left-64 -top-64 h-[46rem] w-[46rem] rounded-full bg-[radial-gradient(circle,rgba(124,58,237,.25),transparent_64%)] blur-3xl"
-          style={{ animation: 'aurora 20s ease-in-out infinite' }}
-        />
+      <header className="sticky top-0 z-50 border-b border-indigo-900/60 bg-indigo-950">
+        <div className="relative mx-auto flex h-16 max-w-7xl items-center justify-between px-6 sm:px-8">
+          <div
+            aria-hidden
+            className="pointer-events-none absolute inset-0 overflow-hidden"
+          >
+            <div className="absolute -top-16 left-1/4 h-32 w-64 bg-[radial-gradient(ellipse_at_center,rgba(99,102,241,.35),transparent_70%)]" />
+          </div>
 
-        <div
-          className="absolute -right-72 top-[18%] h-[44rem] w-[44rem] rounded-full bg-[radial-gradient(circle,rgba(6,182,212,.18),transparent_64%)] blur-3xl"
-          style={{
-            animation: 'aurora 25s ease-in-out infinite reverse',
-          }}
-        />
-
-        <div className="absolute inset-0 opacity-[.11] [background-image:linear-gradient(rgba(255,255,255,.12)_1px,transparent_1px),linear-gradient(90deg,rgba(255,255,255,.12)_1px,transparent_1px)] [background-size:64px_64px] [mask-image:radial-gradient(ellipse_at_top,#000_10%,transparent_72%)]" />
-
-        <div className="absolute inset-0 bg-[linear-gradient(to_bottom,transparent_0%,rgba(3,4,11,.2)_45%,#03040B_100%)]" />
-
-        <div className="absolute inset-0 opacity-[.025] [background-image:repeating-linear-gradient(0deg,#fff_0_1px,transparent_1px_5px)]" />
-      </div>
-
-      {/* ============================================================
-          HEADER
-      ============================================================ */}
-
-      <header className="sticky top-0 z-50 px-4 pt-4 sm:px-8">
-        <nav className="mx-auto flex max-w-7xl items-center justify-between rounded-2xl border border-white/10 bg-[#070914]/75 px-4 py-3 shadow-[0_20px_70px_-30px_rgba(0,0,0,.9)] backdrop-blur-2xl sm:px-6">
           <Link
             href="/"
-            className="group flex items-center gap-2"
+            className="relative group flex items-center gap-2"
             style={display}
           >
-            <span className="relative grid h-9 w-9 place-items-center overflow-hidden rounded-xl border border-cyan-300/25 bg-cyan-300/10 shadow-[0_0_25px_rgba(34,211,238,.15)]">
-              <span
-                className="absolute inset-0 bg-[conic-gradient(from_0deg,transparent,#67e8f9,transparent_35%)] opacity-60"
-                style={{ animation: 'orbit 5s linear infinite' }}
-              />
-
-              <span className="relative text-sm font-black text-cyan-200">
+            <span className="relative grid h-9 w-9 place-items-center overflow-hidden rounded-xl border border-cyan-300/30 bg-cyan-400/10 shadow-[0_0_25px_rgba(34,211,238,.25)]">
+              <span className="absolute inset-0 bg-[conic-gradient(from_0deg,transparent,#22d3ee,transparent_35%)] opacity-70 motion-safe:animate-[orbit_5s_linear_infinite]" />
+              <span className="relative text-sm font-black text-cyan-300">
                 X
               </span>
             </span>
 
-            <span className="text-xl font-black tracking-[-.04em]">
+            <span className="text-xl font-black tracking-[-.04em] text-white">
               Event<span className="text-cyan-300">X</span>
             </span>
           </Link>
 
-          <div className="hidden items-center gap-7 md:flex">
+          <div className="relative flex items-center gap-2 sm:gap-3">
             <Link
-              href="/#discover"
-              className="text-sm text-white/55 transition hover:text-white"
+              href="/login"
+              className="px-3 py-2 text-sm font-medium text-indigo-200 transition hover:text-white"
             >
-              Discover
+              Sign in
             </Link>
-
-            <Link
-              href="/#how"
-              className="text-sm text-white/55 transition hover:text-white"
-            >
-              How it works
-            </Link>
-
-            <Link
-              href="/#organizers"
-              className="text-sm text-white/55 transition hover:text-white"
-            >
-              For organizers
-            </Link>
-          </div>
-
-          <div className="flex items-center gap-2">
-            <span className="hidden items-center gap-2 rounded-full border border-cyan-200/25 bg-cyan-200/[.06] px-4 py-2 text-sm font-medium text-cyan-100/80 sm:inline-flex">
-              <span className="h-1.5 w-1.5 rounded-full bg-cyan-300 shadow-[0_0_10px_2px_rgba(103,232,249,.6)]" />
-              Signing in
-            </span>
 
             <Link
               href="/register"
-              className="group relative overflow-hidden rounded-full border border-cyan-200/30 bg-cyan-300 px-4 py-2 text-sm font-bold text-[#031016] shadow-[0_0_30px_-5px_rgba(34,211,238,.7)] transition hover:-translate-y-0.5 hover:shadow-[0_0_42px_-4px_rgba(34,211,238,.9)]"
+              className="rounded-lg bg-white px-4 py-2 text-sm font-semibold text-indigo-950 shadow-sm transition hover:bg-cyan-50 active:translate-y-px"
             >
-              <span className="relative z-10">
-                Get started <Arrow />
-              </span>
-
-              <span className="absolute inset-y-0 left-0 w-1/2 -translate-x-[130%] skew-x-[-20deg] bg-white/60 blur-md group-hover:animate-[shimmer_.7s_ease-out]" />
+              Get started
             </Link>
           </div>
-        </nav>
+        </div>
       </header>
 
-      {/* ============================================================
-          LAYOUT — SPLIT TWO COLUMNS
-      ============================================================ */}
+      <div className="relative z-10 flex items-center justify-center px-6 py-12 sm:py-16">
+        <div className="w-full max-w-5xl">
+          <div className="overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-2xl shadow-indigo-900/10">
+            <div className="h-1.5 bg-gradient-to-r from-indigo-600 via-indigo-500 to-cyan-400" />
 
-      <div className="relative z-10 grid min-h-[calc(100vh-6rem)] lg:grid-cols-2">
-
-        {/* ============================================================
-            LEFT — BRANDING PANEL
-        ============================================================ */}
-
-        <section className="relative hidden overflow-hidden lg:flex">
-          <div className="relative z-10 flex w-full flex-col justify-between px-10 py-14 xl:px-14 xl:py-16">
-
-            {/* Small badge */}
-            <div className="inline-flex w-fit items-center gap-2 rounded-full border border-cyan-200/15 bg-cyan-200/[.06] px-3 py-1.5 shadow-[inset_0_1px_rgba(255,255,255,.08)] backdrop-blur-xl">
-              <span className="relative flex h-2 w-2">
-                <span
-                  className="absolute inset-0 rounded-full bg-cyan-300"
-                  style={{ animation: 'pulse 2s infinite' }}
-                />
-                <span className="relative h-2 w-2 rounded-full bg-cyan-300 shadow-[0_0_12px_3px_rgba(103,232,249,.7)]" />
-              </span>
-
-              <span className="font-mono text-[8px] font-bold uppercase tracking-[.24em] text-cyan-100/70">
-                Event management platform
-              </span>
-            </div>
-
-            {/* Main message */}
-            <div className="max-w-xl">
-              <h1
-                className="text-5xl font-black leading-[1] tracking-[-.04em] xl:text-6xl"
-                style={display}
-              >
-                <span className="bg-[linear-gradient(180deg,#fff_0%,#dce7ff_55%,#8da8d9_100%)] bg-clip-text text-transparent">
-                  Discover. Register.
-                </span>
-                <br />
-                <span className="bg-[linear-gradient(100deg,#67e8f9_0%,#8b5cf6_48%,#f472b6_100%)] bg-clip-text text-transparent">
-                  Attend Events.
-                </span>
-              </h1>
-
-              <p className="mt-7 max-w-lg text-base leading-7 text-white/50">
-                EventX brings event discovery, registration, QR
-                check-in, attendance tracking, feedback, and digital
-                certificates together in one platform.
-              </p>
-
-              {/* Feature list */}
-              <div className="mt-10 grid max-w-lg grid-cols-2 gap-3">
-                {[
-                  ['01', 'Event discovery'],
-                  ['02', 'Online registration'],
-                  ['03', 'QR check-in'],
-                  ['04', 'Attendance tracking'],
-                  ['05', 'Participant feedback'],
-                  ['06', 'Digital certificates'],
-                ].map(([number, label]) => (
-                  <div
-                    key={number}
-                    className="flex items-center gap-3 rounded-xl border border-white/[.07] bg-white/[.025] px-4 py-3"
-                  >
-                    <span className="font-mono text-[9px] text-cyan-300/50">
-                      {number}
-                    </span>
-                    <span className="text-xs font-medium text-white/55">
-                      {label}
-                    </span>
-                  </div>
-                ))}
-              </div>
-            </div>
-
-            {/* Bottom */}
-            <div className="flex items-center gap-3 text-xs text-white/50">
-              <span>© 2026 EventX</span>
-              <span className="h-1 w-1 rounded-full bg-white/50" />
-              <span>Built for people who show up.</span>
-            </div>
-          </div>
-        </section>
-
-        {/* ============================================================
-            RIGHT — LOGIN FORM
-        ============================================================ */}
-
-        <section className="relative flex items-center justify-center px-5 py-12 sm:px-8 lg:py-16">
-          <div className="relative z-10 w-full max-w-[26rem]">
-
-            {/* Heading */}
-            <div className="mb-8">
-              <p className="mb-3 font-mono text-[10px] font-bold uppercase tracking-[.22em] text-cyan-300/60">
+            <div className="border-b border-slate-100 px-6 py-8 text-center sm:px-10 sm:py-10">
+              <p className="mb-2 text-sm font-medium text-indigo-600">
                 Welcome back
               </p>
 
-              <h2
-                className="text-4xl font-black tracking-[-.05em] sm:text-[2.8rem]"
+              <h1
+                className="text-3xl leading-[1.1] tracking-[-.04em] text-slate-900 sm:text-4xl"
                 style={display}
               >
-                Sign in to{" "}
-                <span className="bg-[linear-gradient(100deg,#67e8f9,#8b5cf6,#f472b6)] bg-clip-text text-transparent">
+                Sign in to{' '}
+                <span className="bg-gradient-to-r from-indigo-600 to-cyan-500 bg-clip-text text-transparent">
                   EventX
                 </span>
-              </h2>
+              </h1>
 
-              <p className="mt-3 text-sm leading-6 text-white/40">
+              <p className="mx-auto mt-3 max-w-xl text-sm leading-6 text-slate-600">
                 Access your events, registrations, attendance, and
                 certificates.
               </p>
             </div>
 
-            {/* Login card — gradient border */}
-            <div className="relative rounded-[2rem] bg-[linear-gradient(135deg,rgba(255,255,255,.35),rgba(255,255,255,.04)_28%,rgba(103,232,249,.25)_58%,rgba(139,92,246,.4))] p-px shadow-[0_40px_100px_-30px_rgba(0,0,0,.95)]">
-              <div className="relative overflow-hidden rounded-[2rem] bg-[#070914]/95 p-6 backdrop-blur-2xl sm:p-8">
+            <div className="grid md:grid-cols-[0.85fr_1.15fr]">
+              <div className="hidden border-r border-slate-100 bg-gradient-to-br from-indigo-50 via-white to-cyan-50 p-10 md:block">
+                <p className="mb-3 text-sm font-medium text-indigo-600">
+                  EventX platform
+                </p>
 
-                {/* Scanlines */}
-                <div className="pointer-events-none absolute inset-0 opacity-[.04] [background-image:repeating-linear-gradient(0deg,#fff_0_1px,transparent_1px_4px)]" />
+                <h2
+                  className="max-w-sm text-3xl leading-[1.1] tracking-[-.04em] text-slate-900"
+                  style={display}
+                >
+                  Discover. Register. Attend.
+                </h2>
 
-                {/* Top glow */}
-                <div className="pointer-events-none absolute inset-x-0 top-0 h-24 bg-[radial-gradient(ellipse_at_top,rgba(103,232,249,.18),transparent_70%)]" />
+                <p className="mt-4 max-w-sm text-sm leading-6 text-slate-600">
+                  EventX brings event discovery, registration, QR check-in,
+                  attendance tracking, feedback, and digital certificates
+                  together.
+                </p>
 
-                {/* Error */}
+                <div className="mt-10 space-y-3">
+                  {[
+                    'Discover and register for events',
+                    'Track attendance in real time',
+                    'Collect feedback and certificates',
+                  ].map((item) => (
+                    <div
+                      key={item}
+                      className="flex items-center gap-4 rounded-xl border border-slate-200 bg-white px-4 py-3 shadow-sm"
+                    >
+                      <span className="grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-indigo-50 text-indigo-600">
+                        ✓
+                      </span>
+
+                      <p className="text-sm font-medium text-slate-800">
+                        {item}
+                      </p>
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              <div className="p-6 sm:p-10">
                 {error && (
                   <div
                     role="alert"
-                    className="relative mb-6 flex items-start gap-3 rounded-xl border border-rose-300/25 bg-rose-300/[.08] px-4 py-3 text-sm leading-5 text-rose-100/85"
+                    className="mb-6 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm leading-5 text-rose-700"
                   >
-                    <span className="mt-0.5 grid h-5 w-5 shrink-0 place-items-center rounded-full border border-rose-300/30 bg-rose-300/15 text-[10px] font-bold text-rose-200">
-                      !
-                    </span>
+                    <div className="flex items-start gap-3">
+                      <span className="mt-0.5 grid h-5 w-5 shrink-0 place-items-center rounded-full bg-rose-600 text-[11px] font-bold text-white">
+                        !
+                      </span>
 
-                    <span>{error}</span>
+                      <span>{error}</span>
+                    </div>
+
+                    {verificationRequired && (
+                      <div className="mt-4 border-t border-rose-200 pt-4">
+                        <p className="mb-3 text-sm text-rose-700">
+                          Didn't receive your verification email?
+                        </p>
+
+                        <button
+                          type="button"
+                          onClick={handleResendVerification}
+                          disabled={resendLoading || loading}
+                          className="flex min-h-10 w-full items-center justify-center gap-2 rounded-lg bg-indigo-600 px-4 py-2 text-sm font-semibold text-white transition hover:bg-indigo-500 disabled:cursor-not-allowed disabled:opacity-60"
+                        >
+                          {resendLoading ? (
+                            <>
+                              <span className="h-4 w-4 animate-spin rounded-full border-2 border-white/40 border-t-white" />
+                              Requesting email...
+                            </>
+                          ) : (
+                            'Resend Verification Email'
+                          )}
+                        </button>
+
+                        {resendMessage && (
+                          <p
+                            role="status"
+                            className="mt-3 text-sm leading-5 text-emerald-700"
+                          >
+                            {resendMessage}
+                          </p>
+                        )}
+
+                        {resendError && (
+                          <p
+                            role="alert"
+                            className="mt-3 text-sm leading-5 text-rose-700"
+                          >
+                            {resendError}
+                          </p>
+                        )}
+                      </div>
+                    )}
                   </div>
                 )}
 
                 <form
                   onSubmit={handleSubmit}
                   noValidate
-                  className="relative space-y-5"
+                  aria-busy={loading}
+                  className="space-y-5"
                 >
-                  {/* Email */}
                   <div>
-                    <label
-                      htmlFor="email"
-                      className="mb-2 block font-mono text-[10px] font-bold uppercase tracking-[.22em] text-white/45"
-                    >
+                    <label htmlFor="email" className={`mb-2 ${labelClass}`}>
                       Email address
                     </label>
 
                     <div className="relative">
-                      <span className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-white/30">
+                      <span className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-slate-400">
                         <svg
                           width="14"
                           height="14"
@@ -452,35 +434,29 @@ export default function LoginPage() {
                         autoComplete="email"
                         inputMode="email"
                         spellCheck={false}
-                        disabled={loading}
-                        className="h-12 w-full rounded-xl border border-white/[.09] bg-black/[.18] pl-10 pr-4 text-sm text-white outline-none transition placeholder:text-white/20 focus:border-cyan-300/40 focus:bg-black/[.25] focus:ring-4 focus:ring-cyan-300/[.06] disabled:cursor-not-allowed disabled:opacity-60"
+                        disabled={loading || resendLoading}
+                        required
+                        className={`${inputClass} pr-4`}
                       />
                     </div>
                   </div>
 
-                  {/* Password */}
                   <div>
                     <div className="mb-2 flex items-center justify-between">
-                      <label
-                        htmlFor="password"
-                        className="block font-mono text-[10px] font-bold uppercase tracking-[.22em] text-white/45"
-                      >
+                      <label htmlFor="password" className={labelClass}>
                         Password
                       </label>
 
                       <Link
                         href="/forgot-password"
-                        className="group inline-flex items-center gap-1 font-mono text-[9px] font-bold uppercase tracking-[.2em] text-cyan-300/70 transition hover:text-cyan-200"
+                        className="text-sm font-medium text-indigo-600 transition hover:text-indigo-500"
                       >
-                        Forgot?
-                        <span className="transition-transform duration-300 group-hover:translate-x-0.5">
-                          →
-                        </span>
+                        Forgot password?
                       </Link>
                     </div>
 
                     <div className="relative">
-                      <span className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-white/30">
+                      <span className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-slate-400">
                         <svg
                           width="14"
                           height="14"
@@ -513,22 +489,19 @@ export default function LoginPage() {
                         }
                         placeholder="Enter your password"
                         autoComplete="current-password"
-                        disabled={loading}
-                        className="h-12 w-full rounded-xl border border-white/[.09] bg-black/[.18] pl-10 pr-12 text-sm text-white outline-none transition placeholder:text-white/20 focus:border-cyan-300/40 focus:bg-black/[.25] focus:ring-4 focus:ring-cyan-300/[.06] disabled:cursor-not-allowed disabled:opacity-60"
+                        disabled={loading || resendLoading}
+                        required
+                        className={`${inputClass} pr-12`}
                       />
 
                       <button
                         type="button"
-                        onClick={() =>
-                          setShowPassword((value) => !value)
-                        }
-                        disabled={loading}
+                        onClick={() => setShowPassword((value) => !value)}
+                        disabled={loading || resendLoading}
                         aria-label={
-                          showPassword
-                            ? 'Hide password'
-                            : 'Show password'
+                          showPassword ? 'Hide password' : 'Show password'
                         }
-                        className="absolute right-0 top-0 grid h-12 w-12 place-items-center text-white/25 transition hover:text-cyan-200/70 disabled:pointer-events-none"
+                        className={eyeBtnClass}
                       >
                         {showPassword ? (
                           <svg
@@ -567,78 +540,57 @@ export default function LoginPage() {
                     </div>
                   </div>
 
-                  {/* Submit — gradient */}
                   <button
                     type="submit"
-                    disabled={loading}
-                    className="group relative mt-2 h-12 w-full overflow-hidden rounded-xl border border-cyan-200/40 bg-gradient-to-r from-cyan-300 via-cyan-400 to-violet-400 px-4 font-mono text-[10px] font-bold uppercase tracking-[.28em] text-[#031016] shadow-[0_0_45px_-12px_rgba(34,211,238,.8)] transition duration-300 hover:-translate-y-0.5 hover:shadow-[0_0_60px_-8px_rgba(139,92,246,.9)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-300 focus-visible:ring-offset-2 focus-visible:ring-offset-[#03040B] disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:translate-y-0"
+                    disabled={loading || resendLoading}
+                    className="group mt-2 flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-indigo-600 px-4 text-[15px] font-semibold text-white shadow-lg shadow-indigo-600/25 transition hover:bg-indigo-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600 focus-visible:ring-offset-2 active:translate-y-px disabled:cursor-not-allowed disabled:opacity-60"
                   >
-                    <span className="relative z-10 flex items-center justify-center gap-2">
-                      {loading ? (
-                        <>
-                          <span
-                            aria-hidden
-                            className="h-4 w-4 animate-spin rounded-full border-2 border-black/25 border-t-black"
-                          />
-                          Signing in...
-                        </>
-                      ) : (
-                        <>
-                          Sign in
-                          <span className="transition-transform duration-300 group-hover:translate-x-1">
-                            →
-                          </span>
-                        </>
-                      )}
-                    </span>
-
-                    {!loading && (
-                      <span
-                        aria-hidden
-                        className="absolute inset-y-0 left-0 w-1/2 -translate-x-[130%] skew-x-[-20deg] bg-white/60 blur-md group-hover:animate-[shimmer_.7s_ease-out]"
-                      />
+                    {loading ? (
+                      <>
+                        <span
+                          aria-hidden
+                          className="h-4 w-4 animate-spin rounded-full border-2 border-white/40 border-t-white"
+                        />
+                        Signing in...
+                      </>
+                    ) : (
+                      <>
+                        Sign in <Arrow />
+                      </>
                     )}
                   </button>
                 </form>
 
-                {/* Register link */}
-                <div className="relative mt-7 border-t border-white/[.07] pt-6 text-center">
-                  <p className="text-sm text-white/35">
+                <div className="mt-7 border-t border-slate-100 pt-6 text-center">
+                  <p className="text-sm text-slate-600">
                     Don&apos;t have an EventX account?
                   </p>
 
                   <Link
                     href="/register"
-                    className="group mt-2 inline-flex items-center gap-1.5 text-sm font-semibold text-cyan-300 transition hover:text-cyan-200"
+                    className="group mt-2 inline-flex items-center gap-1.5 text-sm font-semibold text-indigo-600 transition hover:text-indigo-500"
                   >
-                    Create an account
-                    <span className="transition-transform duration-300 group-hover:translate-x-1">
-                      ↗
-                    </span>
+                    Create an account <Arrow />
                   </Link>
                 </div>
               </div>
             </div>
-
-            {/* Trust indicator */}
-            <div className="mt-6 flex items-center justify-center gap-2">
-              <span className="h-1.5 w-1.5 rounded-full bg-emerald-300/70 shadow-[0_0_10px_rgba(110,231,183,.6)]" />
-              <span className="font-mono text-[9px] font-bold uppercase tracking-[.28em] text-white/25">
-                Secure EventX authentication
-              </span>
-            </div>
-
-            {/* Back */}
-            <div className="mt-8 text-center">
-              <Link
-                href="/"
-                className="font-mono text-[9px] font-bold uppercase tracking-[.28em] text-white/25 transition hover:text-white/55"
-              >
-                ← Back to EventX
-              </Link>
-            </div>
           </div>
-        </section>
+
+          <div className="mt-6 flex items-center justify-center gap-2 text-sm text-slate-600">
+            <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
+            Secure EventX authentication
+          </div>
+
+          <div className="mt-3 text-center">
+            <Link
+              href="/"
+              className="text-sm text-slate-600 transition hover:text-slate-900"
+            >
+              ← Back to EventX
+            </Link>
+          </div>
+        </div>
       </div>
     </main>
   );

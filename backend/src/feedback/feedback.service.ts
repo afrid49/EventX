@@ -1,3 +1,4 @@
+
 import {
   ConflictException,
   ForbiddenException,
@@ -34,109 +35,155 @@ export class FeedbackService {
     userId: number,
     dto: CreateFeedbackDto,
   ) {
-    const event =
-      await this.prisma.event.findUnique({
-        where: {
-          id: eventId,
-        },
-        select: {
-          id: true,
-          title: true,
-        },
-      });
-
-    if (!event) {
-      throw new NotFoundException(
-        'Event not found',
-      );
-    }
-
-    const registration =
-      await this.prisma.registration.findUnique({
-        where: {
-          userId_eventId: {
-            userId,
-            eventId,
-          },
-        },
-        select: {
-          id: true,
-          status: true,
-        },
-      });
-
-    if (!registration) {
-      throw new ForbiddenException(
-        'You must be registered for this event before submitting feedback',
-      );
-    }
-
-    if (
-      registration.status !==
-      RegistrationStatus.ATTENDED
-    ) {
-      throw new ForbiddenException(
-        'You can submit feedback only after attending the event',
-      );
-    }
-
-    const existingFeedback =
-      await this.prisma.feedback.findUnique({
-        where: {
-          userId_eventId: {
-            userId,
-            eventId,
-          },
-        },
-        select: {
-          id: true,
-        },
-      });
-
-    if (existingFeedback) {
-      throw new ConflictException(
-        'You have already submitted feedback for this event',
-      );
-    }
-
     try {
-      const feedback =
-        await this.prisma.feedback.create({
-          data: {
-            rating: dto.rating,
-            comment:
-              dto.comment?.trim() || null,
-            userId,
-            eventId,
-          },
-          include: {
-            event: {
-              select: {
-                id: true,
-                title: true,
-              },
-            },
-          },
-        });
+      const feedback = await this.createFeedbackWithRetry(
+        eventId,
+        userId,
+        dto,
+      );
 
       return {
-        message:
-          'Feedback submitted successfully',
+        message: 'Feedback submitted successfully',
         feedback,
       };
     } catch (error) {
       if (
-        error instanceof
-          Prisma.PrismaClientKnownRequestError &&
-        error.code === 'P2002'
+        error instanceof Prisma.PrismaClientKnownRequestError
       ) {
-        throw new ConflictException(
-          'You have already submitted feedback for this event',
-        );
+        if (error.code === 'P2002') {
+          throw new ConflictException(
+            'You have already submitted feedback for this event',
+          );
+        }
+
+        if (error.code === 'P2034') {
+          throw new ConflictException(
+            'Your feedback could not be submitted due to a concurrent update. Please try again.',
+          );
+        }
       }
 
       throw error;
     }
+  }
+
+  private async createFeedbackWithRetry(
+    eventId: number,
+    userId: number,
+    dto: CreateFeedbackDto,
+  ) {
+    const maxAttempts = 3;
+
+    for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+      try {
+        return await this.prisma.$transaction(
+          async (tx) => {
+            const event = await tx.event.findFirst({
+              where: {
+                id: eventId,
+                deletedAt: null,
+              },
+              select: {
+                id: true,
+                title: true,
+              },
+            });
+
+            if (!event) {
+              throw new NotFoundException('Event not found');
+            }
+
+            const registration =
+              await tx.registration.findUnique({
+                where: {
+                  userId_eventId: {
+                    userId,
+                    eventId,
+                  },
+                },
+                select: {
+                  status: true,
+                  deletedAt: true,
+                },
+              });
+
+            if (
+              !registration ||
+              registration.deletedAt !== null
+            ) {
+              throw new ForbiddenException(
+                'You must have a valid registration for this event before submitting feedback',
+              );
+            }
+
+            if (
+              registration.status !== RegistrationStatus.ATTENDED
+            ) {
+              throw new ForbiddenException(
+                'You can submit feedback only after attending the event',
+              );
+            }
+
+            const existingFeedback =
+              await tx.feedback.findUnique({
+                where: {
+                  userId_eventId: {
+                    userId,
+                    eventId,
+                  },
+                },
+                select: {
+                  id: true,
+                },
+              });
+
+            if (existingFeedback) {
+              throw new ConflictException(
+                'You have already submitted feedback for this event',
+              );
+            }
+
+            return tx.feedback.create({
+              data: {
+                rating: dto.rating,
+                comment: dto.comment?.trim() || null,
+                userId,
+                eventId,
+              },
+              include: {
+                event: {
+                  select: {
+                    id: true,
+                    title: true,
+                  },
+                },
+              },
+            });
+          },
+          {
+            isolationLevel:
+              Prisma.TransactionIsolationLevel.Serializable,
+          },
+        );
+      } catch (error) {
+        const isSerializationConflict =
+          error instanceof Prisma.PrismaClientKnownRequestError &&
+          error.code === 'P2034';
+
+        if (
+          isSerializationConflict &&
+          attempt < maxAttempts
+        ) {
+          continue;
+        }
+
+        throw error;
+      }
+    }
+
+    throw new ConflictException(
+      'Unable to submit feedback. Please try again.',
+    );
   }
 
   // ============================================
@@ -147,40 +194,37 @@ export class FeedbackService {
     eventId: number,
     userId: number,
   ) {
-    const event =
-      await this.prisma.event.findUnique({
-        where: {
-          id: eventId,
-        },
-        select: {
-          id: true,
-          title: true,
-        },
-      });
+    const event = await this.prisma.event.findFirst({
+      where: {
+        id: eventId,
+        deletedAt: null,
+      },
+      select: {
+        id: true,
+        title: true,
+      },
+    });
 
     if (!event) {
-      throw new NotFoundException(
-        'Event not found',
-      );
+      throw new NotFoundException('Event not found');
     }
 
-    const feedback =
-      await this.prisma.feedback.findUnique({
-        where: {
-          userId_eventId: {
-            userId,
-            eventId,
+    const feedback = await this.prisma.feedback.findUnique({
+      where: {
+        userId_eventId: {
+          userId,
+          eventId,
+        },
+      },
+      include: {
+        event: {
+          select: {
+            id: true,
+            title: true,
           },
         },
-        include: {
-          event: {
-            select: {
-              id: true,
-              title: true,
-            },
-          },
-        },
-      });
+      },
+    });
 
     if (!feedback) {
       return {
@@ -204,14 +248,24 @@ export class FeedbackService {
     userId: number,
     userRole: UserRole,
   ) {
-    const event =
-      await this.authorization.getEventWithOrganization(
-        eventId,
-      );
+    const event = await this.prisma.event.findFirst({
+      where: {
+        id: eventId,
+        deletedAt: null,
+      },
+      select: {
+        id: true,
+        title: true,
+        organizationId: true,
+        organizerId: true,
+      },
+    });
 
-    if (
-      userRole === UserRole.SUPER_ADMIN
-    ) {
+    if (!event) {
+      throw new NotFoundException('Event not found');
+    }
+
+    if (userRole === UserRole.SUPER_ADMIN) {
       return event;
     }
 
@@ -222,21 +276,14 @@ export class FeedbackService {
       );
 
     if (
-      membership.role ===
-        OrganizationRole.OWNER ||
-      membership.role ===
-        OrganizationRole.ADMIN
+      membership.role === OrganizationRole.OWNER ||
+      membership.role === OrganizationRole.ADMIN
     ) {
       return event;
     }
 
-    if (
-      membership.role ===
-      OrganizationRole.ORGANIZER
-    ) {
-      if (
-        event.organizerId !== userId
-      ) {
+    if (membership.role === OrganizationRole.ORGANIZER) {
+      if (event.organizerId !== userId) {
         throw new ForbiddenException(
           'You can only view feedback for events you organize',
         );
@@ -274,7 +321,6 @@ export class FeedbackService {
           select: {
             id: true,
             name: true,
-            email: true,
             avatar: true,
           },
         },
@@ -301,36 +347,37 @@ export class FeedbackService {
     userId: number,
     userRole: UserRole,
   ) {
-    const event =
-      await this.requireFeedbackManagement(
-        eventId,
-        userId,
-        userRole,
-      );
+    const event = await this.requireFeedbackManagement(
+      eventId,
+      userId,
+      userRole,
+    );
 
-    const feedbacks =
-      await this.prisma.feedback.findMany({
+    const [aggregate, groupedRatings] = await Promise.all([
+      this.prisma.feedback.aggregate({
         where: {
           eventId,
         },
-        select: {
+        _count: {
+          _all: true,
+        },
+        _avg: {
           rating: true,
         },
-      });
+      }),
 
-    const totalResponses =
-      feedbacks.length;
+      this.prisma.feedback.groupBy({
+        by: ['rating'],
+        where: {
+          eventId,
+        },
+        _count: {
+          _all: true,
+        },
+      }),
+    ]);
 
-    const averageRating =
-      totalResponses > 0
-        ? feedbacks.reduce(
-            (sum, feedback) =>
-              sum + feedback.rating,
-            0,
-          ) / totalResponses
-        : 0;
-
-    const ratingDistribution = {
+    const ratingDistribution: Record<number, number> = {
       1: 0,
       2: 0,
       3: 0,
@@ -338,24 +385,16 @@ export class FeedbackService {
       5: 0,
     };
 
-    for (const feedback of feedbacks) {
-      const rating =
-        feedback.rating as
-          | 1
-          | 2
-          | 3
-          | 4
-          | 5;
-
-      ratingDistribution[rating]++;
+    for (const group of groupedRatings) {
+      ratingDistribution[group.rating] = group._count._all;
     }
 
     return {
       eventId: event.id,
       eventTitle: event.title,
-      totalResponses,
+      totalResponses: aggregate._count._all,
       averageRating: Number(
-        averageRating.toFixed(2),
+        (aggregate._avg.rating ?? 0).toFixed(2),
       ),
       ratingDistribution,
     };

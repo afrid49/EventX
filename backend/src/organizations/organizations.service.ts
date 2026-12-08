@@ -1,9 +1,13 @@
+
 import {
+  BadRequestException,
   ConflictException,
   ForbiddenException,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
+
+import type { UploadApiResponse } from 'cloudinary';
 
 import {
   OrganizationRole,
@@ -11,6 +15,7 @@ import {
 } from '../generated/prisma/enums.js';
 
 import { PrismaService } from '../prisma/prisma.service.js';
+import { CloudinaryService } from '../cloudinary/cloudinary.service.js';
 
 import { CreateOrganizationDto } from './dto/create-organization.dto.js';
 import { UpdateOrganizationDto } from './dto/update-organization.dto.js';
@@ -21,6 +26,7 @@ import { UpdateMemberRoleDto } from './dto/update-member-role.dto.js';
 export class OrganizationsService {
   constructor(
     private readonly prisma: PrismaService,
+    private readonly cloudinaryService: CloudinaryService,
   ) {}
 
   // ============================================
@@ -31,15 +37,12 @@ export class OrganizationsService {
     dto: CreateOrganizationDto,
     userId: number,
     userRole: UserRole,
+    file?: Express.Multer.File,
   ) {
     const name = dto.name.trim();
     const slug = dto.slug.trim().toLowerCase();
-
-    const description =
-      dto.description?.trim() || null;
-
-    const logo =
-      dto.logo?.trim() || null;
+    const description = dto.description?.trim() || null;
+    const logoUrl = dto.logo?.trim() || null;
 
     if (!name) {
       throw new ConflictException(
@@ -53,32 +56,30 @@ export class OrganizationsService {
       );
     }
 
-    const user =
-      await this.prisma.user.findUnique({
-        where: {
-          id: userId,
-        },
+    if (file && logoUrl) {
+      throw new BadRequestException(
+        'Upload a logo file or provide an image URL, not both',
+      );
+    }
 
-        select: {
-          id: true,
-        },
-      });
+    const user = await this.prisma.user.findFirst({
+      where: {
+        id: userId,
+        deletedAt: null,
+      },
+      select: {
+        id: true,
+      },
+    });
 
     if (!user) {
-      throw new NotFoundException(
-        'User not found',
-      );
+      throw new NotFoundException('User not found');
     }
 
     const existingOrganization =
       await this.prisma.organization.findUnique({
-        where: {
-          slug,
-        },
-
-        select: {
-          id: true,
-        },
+        where: { slug },
+        select: { id: true },
       });
 
     if (existingOrganization) {
@@ -87,8 +88,23 @@ export class OrganizationsService {
       );
     }
 
-    const organization =
-      await this.prisma.$transaction(
+    let uploadedLogo: UploadApiResponse | null = null;
+
+    try {
+      if (file) {
+        uploadedLogo =
+          await this.cloudinaryService.uploadBuffer(
+            file.buffer,
+            file.mimetype,
+          );
+      } else if (logoUrl) {
+        uploadedLogo =
+          await this.cloudinaryService.importFromUrl(
+            logoUrl,
+          );
+      }
+
+      const organization = await this.prisma.$transaction(
         async (tx) => {
           const createdOrganization =
             await tx.organization.create({
@@ -96,17 +112,16 @@ export class OrganizationsService {
                 name,
                 slug,
                 description,
-                logo,
+                logo: uploadedLogo?.secure_url ?? null,
+                logoPublicId: uploadedLogo?.public_id ?? null,
               },
             });
 
           await tx.organizationMember.create({
             data: {
               userId,
-              organizationId:
-                createdOrganization.id,
-              role:
-                OrganizationRole.OWNER,
+              organizationId: createdOrganization.id,
+              role: OrganizationRole.OWNER,
             },
           });
 
@@ -114,102 +129,81 @@ export class OrganizationsService {
         },
       );
 
-    return {
-      message:
-        'Organization created successfully',
+      return {
+        message: 'Organization created successfully',
+        organization: {
+          id: organization.id,
+          name: organization.name,
+          slug: organization.slug,
+          description: organization.description,
+          logo: organization.logo,
+          logoPublicId: organization.logoPublicId,
+          createdAt: organization.createdAt,
+          updatedAt: organization.updatedAt,
+        },
+        membership: {
+          role: OrganizationRole.OWNER,
+          userId,
+        },
+      };
+    } catch (error) {
+      if (uploadedLogo?.public_id) {
+        await this.cloudinaryService.delete(
+          uploadedLogo.public_id,
+        );
+      }
 
-      organization: {
-        id: organization.id,
-        name: organization.name,
-        slug: organization.slug,
-        description:
-          organization.description,
-        logo: organization.logo,
-        createdAt:
-          organization.createdAt,
-        updatedAt:
-          organization.updatedAt,
-      },
-
-      membership: {
-        role:
-          OrganizationRole.OWNER,
-        userId,
-      },
-    };
+      throw error;
+    }
   }
 
   // ============================================
   // GET MY ORGANIZATIONS
   // ============================================
 
-  async findMyOrganizations(
-    userId: number,
-  ) {
+  async findMyOrganizations(userId: number) {
     const memberships =
       await this.prisma.organizationMember.findMany({
         where: {
           userId,
+          organization: {
+            deletedAt: null,
+          },
         },
-
         include: {
           organization: {
             include: {
               _count: {
                 select: {
                   members: true,
-                  events: true,
+                  events: {
+                    where: { deletedAt: null },
+                  },
                 },
               },
             },
           },
         },
-
         orderBy: {
           joinedAt: 'asc',
         },
       });
 
-    return memberships.map(
-      (membership) => ({
-        id:
-          membership.organization.id,
-
-        name:
-          membership.organization.name,
-
-        slug:
-          membership.organization.slug,
-
-        description:
-          membership.organization.description,
-
-        logo:
-          membership.organization.logo,
-
-        createdAt:
-          membership.organization.createdAt,
-
-        updatedAt:
-          membership.organization.updatedAt,
-
-        role:
-          membership.role,
-
-        joinedAt:
-          membership.joinedAt,
-
-        counts: {
-          members:
-            membership.organization
-              ._count.members,
-
-          events:
-            membership.organization
-              ._count.events,
-        },
-      }),
-    );
+    return memberships.map((membership) => ({
+      id: membership.organization.id,
+      name: membership.organization.name,
+      slug: membership.organization.slug,
+      description: membership.organization.description,
+      logo: membership.organization.logo,
+      createdAt: membership.organization.createdAt,
+      updatedAt: membership.organization.updatedAt,
+      role: membership.role,
+      joinedAt: membership.joinedAt,
+      counts: {
+        members: membership.organization._count.members,
+        events: membership.organization._count.events,
+      },
+    }));
   }
 
   // ============================================
@@ -222,16 +216,18 @@ export class OrganizationsService {
     userRole: UserRole,
   ) {
     const organization =
-      await this.prisma.organization.findUnique({
+      await this.prisma.organization.findFirst({
         where: {
           id: organizationId,
+          deletedAt: null,
         },
-
         include: {
           _count: {
             select: {
               members: true,
-              events: true,
+              events: {
+                where: { deletedAt: null },
+              },
             },
           },
         },
@@ -243,25 +239,20 @@ export class OrganizationsService {
       );
     }
 
-    if (
-      userRole ===
-      UserRole.SUPER_ADMIN
-    ) {
+    if (userRole === UserRole.SUPER_ADMIN) {
       return {
         ...organization,
-
         membership: {
-          role: 'SUPER_ADMIN',
+          role: 'SUPER_ADMIN' as const,
           joinedAt: null,
         },
       };
     }
 
-    const membership =
-      await this.getMembership(
-        organizationId,
-        userId,
-      );
+    const membership = await this.getMembership(
+      organizationId,
+      userId,
+    );
 
     if (!membership) {
       throw new ForbiddenException(
@@ -271,13 +262,9 @@ export class OrganizationsService {
 
     return {
       ...organization,
-
       membership: {
-        role:
-          membership.role,
-
-        joinedAt:
-          membership.joinedAt,
+        role: membership.role,
+        joinedAt: membership.joinedAt,
       },
     };
   }
@@ -291,6 +278,7 @@ export class OrganizationsService {
     dto: UpdateOrganizationDto,
     userId: number,
     userRole: UserRole,
+    file?: Express.Multer.File,
   ) {
     await this.requireOrganizationAdmin(
       organizationId,
@@ -299,9 +287,10 @@ export class OrganizationsService {
     );
 
     const organization =
-      await this.prisma.organization.findUnique({
+      await this.prisma.organization.findFirst({
         where: {
           id: organizationId,
+          deletedAt: null,
         },
       });
 
@@ -321,10 +310,7 @@ export class OrganizationsService {
         ? dto.description.trim() || null
         : organization.description;
 
-    const logo =
-      dto.logo !== undefined
-        ? dto.logo.trim() || null
-        : organization.logo;
+    const logoUrl = dto.logo?.trim();
 
     if (!name) {
       throw new ConflictException(
@@ -332,30 +318,91 @@ export class OrganizationsService {
       );
     }
 
-    return this.prisma.organization.update({
-      where: {
-        id: organizationId,
-      },
+    if (file && logoUrl) {
+      throw new BadRequestException(
+        'Upload a logo file or provide an image URL, not both',
+      );
+    }
 
-      data: {
-        name,
-        description,
-        logo,
-      },
+    let uploadedLogo: UploadApiResponse | null = null;
+    let shouldRemoveLogo = false;
 
-      include: {
-        _count: {
-          select: {
-            members: true,
-            events: true,
+    try {
+      if (file) {
+        uploadedLogo =
+          await this.cloudinaryService.uploadBuffer(
+            file.buffer,
+            file.mimetype,
+          );
+      } else if (dto.logo !== undefined) {
+        if (logoUrl) {
+          uploadedLogo =
+            await this.cloudinaryService.importFromUrl(
+              logoUrl,
+            );
+        } else {
+          shouldRemoveLogo = true;
+        }
+      }
+
+      const updatedOrganization =
+        await this.prisma.organization.update({
+          where: {
+            id: organizationId,
           },
-        },
-      },
-    });
+          data: {
+            name,
+            description,
+
+            ...(uploadedLogo
+              ? {
+                  logo: uploadedLogo.secure_url,
+                  logoPublicId: uploadedLogo.public_id,
+                }
+              : {}),
+
+            ...(shouldRemoveLogo
+              ? {
+                  logo: null,
+                  logoPublicId: null,
+                }
+              : {}),
+          },
+          include: {
+            _count: {
+              select: {
+                members: true,
+                events: {
+                  where: { deletedAt: null },
+                },
+              },
+            },
+          },
+        });
+
+      if (
+        (uploadedLogo || shouldRemoveLogo) &&
+        organization.logoPublicId
+      ) {
+        await this.cloudinaryService.delete(
+          organization.logoPublicId,
+        );
+      }
+
+      return updatedOrganization;
+    } catch (error) {
+      if (uploadedLogo?.public_id) {
+        await this.cloudinaryService.delete(
+          uploadedLogo.public_id,
+        );
+      }
+
+      throw error;
+    }
   }
 
   // ============================================
-  // DELETE ORGANIZATION
+  // DELETE ORGANIZATION (SOFT DELETE)
   // ============================================
 
   async remove(
@@ -363,15 +410,11 @@ export class OrganizationsService {
     userId: number,
     userRole: UserRole,
   ) {
-    if (
-      userRole !==
-      UserRole.SUPER_ADMIN
-    ) {
-      const membership =
-        await this.getMembership(
-          organizationId,
-          userId,
-        );
+    if (userRole !== UserRole.SUPER_ADMIN) {
+      const membership = await this.getMembership(
+        organizationId,
+        userId,
+      );
 
       if (!membership) {
         throw new ForbiddenException(
@@ -379,10 +422,7 @@ export class OrganizationsService {
         );
       }
 
-      if (
-        membership.role !==
-        OrganizationRole.OWNER
-      ) {
+      if (membership.role !== OrganizationRole.OWNER) {
         throw new ForbiddenException(
           'Only the organization owner can delete the organization',
         );
@@ -390,11 +430,11 @@ export class OrganizationsService {
     }
 
     const organization =
-      await this.prisma.organization.findUnique({
+      await this.prisma.organization.findFirst({
         where: {
           id: organizationId,
+          deletedAt: null,
         },
-
         select: {
           id: true,
         },
@@ -406,15 +446,18 @@ export class OrganizationsService {
       );
     }
 
-    await this.prisma.organization.delete({
+    await this.prisma.organization.update({
       where: {
         id: organizationId,
+      },
+      data: {
+        deletedAt: new Date(),
+        deletedBy: userId,
       },
     });
 
     return {
-      message:
-        'Organization deleted successfully',
+      message: 'Organization deleted successfully',
     };
   }
 
@@ -437,7 +480,6 @@ export class OrganizationsService {
       where: {
         organizationId,
       },
-
       include: {
         user: {
           select: {
@@ -450,14 +492,9 @@ export class OrganizationsService {
           },
         },
       },
-
       orderBy: [
-        {
-          role: 'asc',
-        },
-        {
-          joinedAt: 'asc',
-        },
+        { role: 'asc' },
+        { joinedAt: 'asc' },
       ],
     });
   }
@@ -479,32 +516,27 @@ export class OrganizationsService {
         userRole,
       );
 
-    if (
-      dto.role ===
-      OrganizationRole.OWNER
-    ) {
+    if (dto.role === OrganizationRole.OWNER) {
       throw new ForbiddenException(
         'OWNER role can only be assigned through ownership transfer',
       );
     }
 
-    const email =
-      dto.email.trim().toLowerCase();
+    const email = dto.email.trim().toLowerCase();
 
-    const user =
-      await this.prisma.user.findUnique({
-        where: {
-          email,
-        },
-
-        select: {
-          id: true,
-          name: true,
-          email: true,
-          avatar: true,
-          role: true,
-        },
-      });
+    const user = await this.prisma.user.findFirst({
+      where: {
+        email,
+        deletedAt: null,
+      },
+      select: {
+        id: true,
+        name: true,
+        email: true,
+        avatar: true,
+        role: true,
+      },
+    });
 
     if (!user) {
       throw new NotFoundException(
@@ -512,9 +544,7 @@ export class OrganizationsService {
       );
     }
 
-    if (
-      user.id === userId
-    ) {
+    if (user.id === userId) {
       throw new ConflictException(
         'You are already a member of this organization',
       );
@@ -524,8 +554,7 @@ export class OrganizationsService {
       await this.prisma.organizationMember.findUnique({
         where: {
           userId_organizationId: {
-            userId:
-              user.id,
+            userId: user.id,
             organizationId,
           },
         },
@@ -537,13 +566,35 @@ export class OrganizationsService {
       );
     }
 
+    const organization =
+      await this.prisma.organization.findUnique({
+        where: {
+          id: organizationId,
+        },
+        select: {
+          seats: true,
+        },
+      });
+
+    if (organization) {
+      const memberCount =
+        await this.prisma.organizationMember.count({
+          where: {
+            organizationId,
+          },
+        });
+
+      if (memberCount >= organization.seats) {
+        throw new ForbiddenException(
+          `This organization has reached its seat limit of ${organization.seats}. Upgrade your plan to add more members.`,
+        );
+      }
+    }
+
     if (
-      userRole !==
-        UserRole.SUPER_ADMIN &&
-      currentMembership.role ===
-        OrganizationRole.ADMIN &&
-      dto.role ===
-        OrganizationRole.ADMIN
+      userRole !== UserRole.SUPER_ADMIN &&
+      currentMembership.role === OrganizationRole.ADMIN &&
+      dto.role === OrganizationRole.ADMIN
     ) {
       throw new ForbiddenException(
         'An ADMIN can only add ORGANIZER, STAFF, or PARTICIPANT members',
@@ -553,15 +604,11 @@ export class OrganizationsService {
     const membership =
       await this.prisma.organizationMember.create({
         data: {
-          userId:
-            user.id,
-
+          userId: user.id,
           organizationId,
-
-          role:
-            dto.role,
+          role: dto.role,
+          approvedByUserId: userId,
         },
-
         include: {
           user: {
             select: {
@@ -576,9 +623,7 @@ export class OrganizationsService {
       });
 
     return {
-      message:
-        'Member added successfully',
-
+      message: 'Member added successfully',
       membership,
     };
   }
@@ -601,10 +646,7 @@ export class OrganizationsService {
         userRole,
       );
 
-    if (
-      dto.role ===
-      OrganizationRole.OWNER
-    ) {
+    if (dto.role === OrganizationRole.OWNER) {
       throw new ForbiddenException(
         'OWNER role can only be assigned through ownership transfer',
       );
@@ -614,12 +656,10 @@ export class OrganizationsService {
       await this.prisma.organizationMember.findUnique({
         where: {
           userId_organizationId: {
-            userId:
-              memberUserId,
+            userId: memberUserId,
             organizationId,
           },
         },
-
         include: {
           user: {
             select: {
@@ -638,81 +678,51 @@ export class OrganizationsService {
       );
     }
 
-    // ==========================================
-    // OWNER PROTECTION
-    // ==========================================
-
-    if (
-      targetMembership.role ===
-      OrganizationRole.OWNER
-    ) {
+    if (targetMembership.role === OrganizationRole.OWNER) {
       throw new ForbiddenException(
         'The organization owner role cannot be changed. Transfer ownership first.',
       );
     }
 
-    // ==========================================
-    // SELF ROLE CHANGE PROTECTION
-    // ==========================================
-
     if (
       memberUserId === userId &&
-      userRole !==
-        UserRole.SUPER_ADMIN
+      userRole !== UserRole.SUPER_ADMIN
     ) {
       throw new ForbiddenException(
         'You cannot change your own organization role',
       );
     }
 
-    // ==========================================
-    // ADMIN RESTRICTIONS
-    // ==========================================
-
     if (
-      userRole !==
-        UserRole.SUPER_ADMIN &&
-      currentMembership.role ===
-        OrganizationRole.ADMIN
+      userRole !== UserRole.SUPER_ADMIN &&
+      currentMembership.role === OrganizationRole.ADMIN
     ) {
       if (
-        targetMembership.role ===
-        OrganizationRole.ADMIN
+        targetMembership.role === OrganizationRole.ADMIN
       ) {
         throw new ForbiddenException(
           'An ADMIN cannot change another ADMIN role',
         );
       }
 
-      if (
-        dto.role ===
-        OrganizationRole.ADMIN
-      ) {
+      if (dto.role === OrganizationRole.ADMIN) {
         throw new ForbiddenException(
           'An ADMIN cannot promote a member to ADMIN',
         );
       }
     }
 
-    // ==========================================
-    // UPDATE ROLE
-    // ==========================================
-
     const updatedMembership =
       await this.prisma.organizationMember.update({
         where: {
           userId_organizationId: {
-            userId:
-              memberUserId,
+            userId: memberUserId,
             organizationId,
           },
         },
-
         data: {
-          role:
-            dto.role,
+          role: dto.role,
         },
-
         include: {
           user: {
             select: {
@@ -726,11 +736,8 @@ export class OrganizationsService {
       });
 
     return {
-      message:
-        'Member role updated successfully',
-
-      membership:
-        updatedMembership,
+      message: 'Member role updated successfully',
+      membership: updatedMembership,
     };
   }
 
@@ -746,8 +753,7 @@ export class OrganizationsService {
   ) {
     if (
       newOwnerUserId === userId &&
-      userRole !==
-        UserRole.SUPER_ADMIN
+      userRole !== UserRole.SUPER_ADMIN
     ) {
       throw new ConflictException(
         'You are already the organization owner',
@@ -755,11 +761,11 @@ export class OrganizationsService {
     }
 
     const organization =
-      await this.prisma.organization.findUnique({
+      await this.prisma.organization.findFirst({
         where: {
           id: organizationId,
+          deletedAt: null,
         },
-
         select: {
           id: true,
           name: true,
@@ -772,19 +778,11 @@ export class OrganizationsService {
       );
     }
 
-    // ==========================================
-    // VERIFY CURRENT OWNER
-    // ==========================================
-
-    if (
-      userRole !==
-      UserRole.SUPER_ADMIN
-    ) {
-      const currentMembership =
-        await this.getMembership(
-          organizationId,
-          userId,
-        );
+    if (userRole !== UserRole.SUPER_ADMIN) {
+      const currentMembership = await this.getMembership(
+        organizationId,
+        userId,
+      );
 
       if (!currentMembership) {
         throw new ForbiddenException(
@@ -793,8 +791,7 @@ export class OrganizationsService {
       }
 
       if (
-        currentMembership.role !==
-        OrganizationRole.OWNER
+        currentMembership.role !== OrganizationRole.OWNER
       ) {
         throw new ForbiddenException(
           'Only the organization owner can transfer ownership',
@@ -802,20 +799,14 @@ export class OrganizationsService {
       }
     }
 
-    // ==========================================
-    // VERIFY TARGET MEMBER
-    // ==========================================
-
     const targetMembership =
       await this.prisma.organizationMember.findUnique({
         where: {
           userId_organizationId: {
-            userId:
-              newOwnerUserId,
+            userId: newOwnerUserId,
             organizationId,
           },
         },
-
         include: {
           user: {
             select: {
@@ -834,26 +825,17 @@ export class OrganizationsService {
       );
     }
 
-    if (
-      targetMembership.role ===
-      OrganizationRole.OWNER
-    ) {
+    if (targetMembership.role === OrganizationRole.OWNER) {
       throw new ConflictException(
         'This member is already an owner',
       );
     }
 
-    // ==========================================
-    // FIND CURRENT OWNER
-    // ==========================================
-
     const currentOwner =
       await this.prisma.organizationMember.findFirst({
         where: {
           organizationId,
-
-          role:
-            OrganizationRole.OWNER,
+          role: OrganizationRole.OWNER,
         },
       });
 
@@ -863,74 +845,51 @@ export class OrganizationsService {
       );
     }
 
-    // ==========================================
-    // TRANSFER OWNERSHIP
-    // ==========================================
+    const result = await this.prisma.$transaction(
+      async (tx) => {
+        await tx.organizationMember.update({
+          where: {
+            id: currentOwner.id,
+          },
+          data: {
+            role: OrganizationRole.ADMIN,
+          },
+        });
 
-    const result =
-      await this.prisma.$transaction(
-        async (tx) => {
+        const newOwner =
           await tx.organizationMember.update({
             where: {
-              id:
-                currentOwner.id,
+              id: targetMembership.id,
             },
-
             data: {
-              role:
-                OrganizationRole.ADMIN,
+              role: OrganizationRole.OWNER,
+            },
+            include: {
+              user: {
+                select: {
+                  id: true,
+                  name: true,
+                  email: true,
+                  avatar: true,
+                },
+              },
             },
           });
 
-          const newOwner =
-            await tx.organizationMember.update({
-              where: {
-                id:
-                  targetMembership.id,
-              },
-
-              data: {
-                role:
-                  OrganizationRole.OWNER,
-              },
-
-              include: {
-                user: {
-                  select: {
-                    id: true,
-                    name: true,
-                    email: true,
-                    avatar: true,
-                  },
-                },
-              },
-            });
-
-          return newOwner;
-        },
-      );
+        return newOwner;
+      },
+    );
 
     return {
-      message:
-        'Organization ownership transferred successfully',
-
+      message: 'Organization ownership transferred successfully',
       previousOwner: {
-        userId:
-          currentOwner.userId,
-
-        role:
-          OrganizationRole.ADMIN,
+        userId: currentOwner.userId,
+        role: OrganizationRole.ADMIN,
       },
-
       newOwner: {
-        userId:
-          result.userId,
-
-        role:
-          OrganizationRole.OWNER,
-
-        user:
-          result.user,
+        userId: result.userId,
+        role: OrganizationRole.OWNER,
+        user: result.user,
       },
     };
   }
@@ -956,12 +915,10 @@ export class OrganizationsService {
       await this.prisma.organizationMember.findUnique({
         where: {
           userId_organizationId: {
-            userId:
-              memberUserId,
+            userId: memberUserId,
             organizationId,
           },
         },
-
         include: {
           user: {
             select: {
@@ -979,44 +936,25 @@ export class OrganizationsService {
       );
     }
 
-    // ==========================================
-    // SELF REMOVAL PROTECTION
-    // ==========================================
-
     if (
       memberUserId === userId &&
-      userRole !==
-        UserRole.SUPER_ADMIN
+      userRole !== UserRole.SUPER_ADMIN
     ) {
       throw new ForbiddenException(
         'You cannot remove yourself using this endpoint',
       );
     }
 
-    // ==========================================
-    // OWNER PROTECTION
-    // ==========================================
-
-    if (
-      targetMembership.role ===
-      OrganizationRole.OWNER
-    ) {
+    if (targetMembership.role === OrganizationRole.OWNER) {
       throw new ForbiddenException(
         'The organization owner cannot be removed. Transfer ownership first.',
       );
     }
 
-    // ==========================================
-    // ADMIN RESTRICTION
-    // ==========================================
-
     if (
-      userRole !==
-        UserRole.SUPER_ADMIN &&
-      currentMembership.role ===
-        OrganizationRole.ADMIN &&
-      targetMembership.role ===
-        OrganizationRole.ADMIN
+      userRole !== UserRole.SUPER_ADMIN &&
+      currentMembership.role === OrganizationRole.ADMIN &&
+      targetMembership.role === OrganizationRole.ADMIN
     ) {
       throw new ForbiddenException(
         'An ADMIN cannot remove another ADMIN',
@@ -1026,21 +964,19 @@ export class OrganizationsService {
     await this.prisma.organizationMember.delete({
       where: {
         userId_organizationId: {
-          userId:
-            memberUserId,
+          userId: memberUserId,
           organizationId,
         },
       },
     });
 
     return {
-      message:
-        'Member removed successfully',
+      message: 'Member removed successfully',
     };
   }
 
   // ============================================
-  // GET MEMBERSHIP
+  // HELPERS
   // ============================================
 
   private async getMembership(
@@ -1054,7 +990,6 @@ export class OrganizationsService {
           organizationId,
         },
       },
-
       select: {
         id: true,
         userId: true,
@@ -1065,29 +1000,38 @@ export class OrganizationsService {
     });
   }
 
-  // ============================================
-  // REQUIRE ORGANIZATION MEMBER
-  // ============================================
-
   private async requireOrganizationMember(
     organizationId: number,
     userId: number,
     userRole: UserRole,
   ) {
-    if (
-      userRole ===
-      UserRole.SUPER_ADMIN
-    ) {
+    if (userRole === UserRole.SUPER_ADMIN) {
       return {
-        role: 'SUPER_ADMIN',
+        role: 'SUPER_ADMIN' as const,
       };
     }
 
-    const membership =
-      await this.getMembership(
-        organizationId,
-        userId,
+    const organization =
+      await this.prisma.organization.findFirst({
+        where: {
+          id: organizationId,
+          deletedAt: null,
+        },
+        select: {
+          id: true,
+        },
+      });
+
+    if (!organization) {
+      throw new NotFoundException(
+        'Organization not found',
       );
+    }
+
+    const membership = await this.getMembership(
+      organizationId,
+      userId,
+    );
 
     if (!membership) {
       throw new ForbiddenException(
@@ -1098,29 +1042,38 @@ export class OrganizationsService {
     return membership;
   }
 
-  // ============================================
-  // REQUIRE ORGANIZATION ADMIN
-  // ============================================
-
   private async requireOrganizationAdmin(
     organizationId: number,
     userId: number,
     userRole: UserRole,
   ) {
-    if (
-      userRole ===
-      UserRole.SUPER_ADMIN
-    ) {
+    if (userRole === UserRole.SUPER_ADMIN) {
       return {
-        role: 'SUPER_ADMIN',
+        role: 'SUPER_ADMIN' as const,
       };
     }
 
-    const membership =
-      await this.getMembership(
-        organizationId,
-        userId,
+    const organization =
+      await this.prisma.organization.findFirst({
+        where: {
+          id: organizationId,
+          deletedAt: null,
+        },
+        select: {
+          id: true,
+        },
+      });
+
+    if (!organization) {
+      throw new NotFoundException(
+        'Organization not found',
       );
+    }
+
+    const membership = await this.getMembership(
+      organizationId,
+      userId,
+    );
 
     if (!membership) {
       throw new ForbiddenException(
@@ -1129,10 +1082,8 @@ export class OrganizationsService {
     }
 
     if (
-      membership.role !==
-        OrganizationRole.OWNER &&
-      membership.role !==
-        OrganizationRole.ADMIN
+      membership.role !== OrganizationRole.OWNER &&
+      membership.role !== OrganizationRole.ADMIN
     ) {
       throw new ForbiddenException(
         'Only the organization OWNER or ADMIN can perform this action',

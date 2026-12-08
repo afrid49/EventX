@@ -1,6 +1,11 @@
 import type { Metadata } from 'next';
-import { Geist, Geist_Mono, Fraunces } from 'next/font/google';
+import type { ReactNode } from 'react';
+
+import { Geist, Geist_Mono, Instrument_Serif } from 'next/font/google';
+
 import './globals.css';
+
+import { AuthProvider } from '@/providers/auth-provider';
 
 const geistSans = Geist({
   variable: '--font-geist-sans',
@@ -14,25 +19,26 @@ const geistMono = Geist_Mono({
   display: 'swap',
 });
 
-const fraunces = Fraunces({
-  variable: '--font-display',
+const instrumentSerif = Instrument_Serif({
+  variable: '--font-editorial',
   subsets: ['latin'],
-  display: 'swap',
+  weight: '400',
   style: ['normal', 'italic'],
-  axes: ['SOFT', 'WONK', 'opsz'],
+  display: 'swap',
 });
 
+const appUrl = process.env.NEXT_PUBLIC_APP_URL;
+const metadataBase = appUrl ? new URL(appUrl) : undefined;
+
+const siteTitle = 'EventX — Discover. Register. Attend.';
+const siteDescription =
+  'EventX is an event management platform for discovering events, registering, QR check-in, attendance tracking, feedback, and digital certificates.';
+
 export const metadata: Metadata = {
-  title: {
-    default: 'EventX — Discover. Register. Attend.',
-    template: '%s | EventX',
-  },
-
-  description:
-    'EventX is an event management platform for discovering events, registering, QR check-in, attendance tracking, feedback, and digital certificates.',
-
+  metadataBase,
+  title: { default: siteTitle, template: '%s | EventX' },
+  description: siteDescription,
   applicationName: 'EventX',
-
   keywords: [
     'EventX',
     'event management',
@@ -43,44 +49,44 @@ export const metadata: Metadata = {
     'event feedback',
     'digital certificates',
   ],
-
-  authors: [
-    {
-      name: 'EventX',
-    },
-  ],
-
+  authors: [{ name: 'EventX' }],
   creator: 'EventX',
-
-  metadataBase: new URL('http://localhost:3000'),
-
+  publisher: 'EventX',
   openGraph: {
-    title: 'EventX — Discover. Register. Attend.',
-    description:
-      'Discover events, register online, check in with QR, track attendance, submit feedback, and receive digital certificates.',
+    title: siteTitle,
+    description: siteDescription,
     siteName: 'EventX',
     type: 'website',
+    ...(metadataBase ? { url: '/' } : {}),
   },
-
-  robots: {
-    index: true,
-    follow: true,
+  twitter: {
+    card: 'summary',
+    title: siteTitle,
+    description: siteDescription,
   },
+  robots: { index: true, follow: true },
 };
 
 interface RootLayoutProps {
-  children: React.ReactNode;
+  children: ReactNode;
 }
 
 export default function RootLayout({ children }: RootLayoutProps) {
   return (
     <html
       lang="en"
-      className={`${geistSans.variable} ${geistMono.variable} ${fraunces.variable} h-full antialiased`}
+      className={[
+        geistSans.variable,
+        geistMono.variable,
+        instrumentSerif.variable,
+        'h-full',
+        'antialiased',
+      ].join(' ')}
     >
-      <body className="min-h-full bg-[#03040B] text-white">
-        {children}
+      <body className="min-h-full bg-white text-slate-900">
+        <AuthProvider>{children}</AuthProvider>
       </body>
     </html>
   );
 }
+

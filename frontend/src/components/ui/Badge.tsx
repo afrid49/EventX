@@ -1,3 +1,4 @@
+
 import React from 'react';
 
 type BadgeVariant =
@@ -12,11 +13,10 @@ type BadgeVariant =
   | 'completed'
   | 'cancelled';
 
-interface BadgeProps {
+interface BadgeProps extends React.HTMLAttributes<HTMLSpanElement> {
   children: React.ReactNode;
   variant?: BadgeVariant;
   withDot?: boolean;
-  className?: string;
 }
 
 export default function Badge({
@@ -24,6 +24,7 @@ export default function Badge({
   variant = 'default',
   withDot = false,
   className = '',
+  ...props
 }: BadgeProps) {
   const variants: Record<
     BadgeVariant,
@@ -88,14 +89,17 @@ export default function Badge({
 
   return (
     <span
+      {...props}
       className={`inline-flex items-center gap-2 rounded-full border px-3 py-1 font-mono text-[9px] font-bold uppercase tracking-[.24em] backdrop-blur-md ${config.classes} ${className}`}
     >
       {withDot && (
         <span
+          aria-hidden="true"
           className={`h-1 w-1 shrink-0 rounded-full ${config.dot}`}
           style={{ boxShadow: `0 0 8px ${config.glow}` }}
         />
       )}
+
       <span className="leading-none">{children}</span>
     </span>
   );

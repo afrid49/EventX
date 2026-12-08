@@ -1,3 +1,4 @@
+
 import {
   IsInt,
   IsOptional,
@@ -11,7 +12,7 @@ export class CreateFeedbackDto {
   @IsInt()
   @Min(1)
   @Max(5)
-  rating: number;
+  rating!: number;
 
   @IsOptional()
   @IsString()

@@ -1,4 +1,6 @@
+
 import {
+  BadRequestException,
   Body,
   Controller,
   Delete,
@@ -8,8 +10,13 @@ import {
   Patch,
   Post,
   Request,
+  UploadedFile,
   UseGuards,
+  UseInterceptors,
 } from '@nestjs/common';
+
+import { FileInterceptor } from '@nestjs/platform-express';
+import { memoryStorage } from 'multer';
 
 import { EventsService } from './events.service.js';
 
@@ -17,6 +24,8 @@ import { CreateEventDto } from './dto/create-event.dto.js';
 import { UpdateEventDto } from './dto/update-event.dto.js';
 
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard.js';
+import { OptionalJwtAuthGuard } from '../auth/guards/optional-jwt-auth.guard.js';
+
 import { UserRole } from '../generated/prisma/enums.js';
 
 interface AuthenticatedRequest {
@@ -27,15 +36,46 @@ interface AuthenticatedRequest {
   };
 }
 
+interface OptionalAuthenticatedRequest {
+  user?: {
+    id: number;
+    email: string;
+    role: UserRole;
+    sessionId: string;
+  } | null;
+}
+
+const EventImageInterceptor = FileInterceptor('imageFile', {
+  storage: memoryStorage(),
+  limits: {
+    fileSize: 5 * 1024 * 1024,
+    files: 1,
+  },
+  fileFilter: (_request, file, callback) => {
+    const allowedTypes = [
+      'image/jpeg',
+      'image/png',
+      'image/webp',
+    ];
+
+    if (!allowedTypes.includes(file.mimetype)) {
+      return callback(
+        new BadRequestException(
+          'Only JPEG, PNG, and WebP images are allowed.',
+        ),
+        false,
+      );
+    }
+
+    callback(null, true);
+  },
+});
+
 @Controller('events')
 export class EventsController {
   constructor(
     private readonly eventsService: EventsService,
   ) {}
-
-  // ============================================
-  // GET MY EVENTS
-  // ============================================
 
   @Get('my')
   @UseGuards(JwtAuthGuard)
@@ -48,32 +88,29 @@ export class EventsController {
     );
   }
 
-  // ============================================
-  // CREATE EVENT
-  // ============================================
-
   @Post()
   @UseGuards(JwtAuthGuard)
+  @UseInterceptors(EventImageInterceptor)
   create(
     @Body() createEventDto: CreateEventDto,
+    @UploadedFile() imageFile: Express.Multer.File | undefined,
     @Request() req: AuthenticatedRequest,
   ) {
     return this.eventsService.create(
       createEventDto,
       req.user.id,
       req.user.role,
+      imageFile,
     );
   }
 
-  // ============================================
-  // UPDATE EVENT
-  // ============================================
-
   @Patch(':id')
   @UseGuards(JwtAuthGuard)
+  @UseInterceptors(EventImageInterceptor)
   update(
     @Param('id', ParseIntPipe) id: number,
     @Body() updateEventDto: UpdateEventDto,
+    @UploadedFile() imageFile: Express.Multer.File | undefined,
     @Request() req: AuthenticatedRequest,
   ) {
     return this.eventsService.update(
@@ -81,12 +118,9 @@ export class EventsController {
       updateEventDto,
       req.user.id,
       req.user.role,
+      imageFile,
     );
   }
-
-  // ============================================
-  // PUBLISH EVENT
-  // ============================================
 
   @Patch(':id/publish')
   @UseGuards(JwtAuthGuard)
@@ -101,10 +135,6 @@ export class EventsController {
     );
   }
 
-  // ============================================
-  // CANCEL EVENT
-  // ============================================
-
   @Patch(':id/cancel')
   @UseGuards(JwtAuthGuard)
   cancel(
@@ -117,10 +147,6 @@ export class EventsController {
       req.user.role,
     );
   }
-
-  // ============================================
-  // DELETE EVENT
-  // ============================================
 
   @Delete(':id')
   @UseGuards(JwtAuthGuard)
@@ -135,23 +161,25 @@ export class EventsController {
     );
   }
 
-  // ============================================
-  // GET ALL PUBLIC EVENTS
-  // ============================================
-
   @Get()
   findAll() {
     return this.eventsService.findAll();
   }
 
-  // ============================================
-  // GET SINGLE PUBLIC EVENT
-  // ============================================
-
   @Get(':id')
+  @UseGuards(OptionalJwtAuthGuard)
   findOne(
     @Param('id', ParseIntPipe) id: number,
+    @Request() req: OptionalAuthenticatedRequest,
   ) {
-    return this.eventsService.findOne(id);
+    return this.eventsService.findOne(
+      id,
+      req.user
+        ? {
+            id: req.user.id,
+            role: req.user.role,
+          }
+        : undefined,
+    );
   }
 }

@@ -1,3 +1,4 @@
+import { IsIn } from 'class-validator';
 import {
   IsNotEmpty,
   IsOptional,
@@ -25,4 +26,8 @@ export class UpdateOrganizationDto {
   @IsString()
   @MaxLength(1000)
   logo?: string;
+  
+@IsOptional()
+@IsIn(['true', 'false'])
+removeLogo?: string;
 }
